@@ -209,8 +209,9 @@ struct HomeShiftCard: View {
             }
 
             // Recent closed shifts (last 14 days) with a documentation entry
-            // point while the late-note window is open.
-            let recents = store.recentForDocs.filter { $0.id != store.open?.id }.prefix(3)
+            // point while the late-note window is open. Build 127: only shifts
+            // that carry a home / shift note (floater) — resident notes are gone.
+            let recents = store.recentForDocs.filter { $0.id != store.open?.id && !noteTargets($0).isEmpty }.prefix(3)
             if !recents.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("RECENT HOME SHIFTS").font(.caption2.weight(.bold)).foregroundColor(.secondary)
@@ -221,14 +222,20 @@ struct HomeShiftCard: View {
                                 Text("\(p.clockInLabel ?? "—") → \(p.clockOutLabel ?? "—")").font(.caption).foregroundColor(.secondary)
                             }
                             Spacer()
+                            // Build 127 — only a floater's home / shift note is
+                            // offered here; per-resident notes were removed (group
+                            // homes document via the DAILY RECORD, Nick 2026-11-22).
                             if p.editable ?? false {
-                                Menu {
-                                    ForEach(noteTargets(p)) { t in
-                                        Button(t.title) { noteTarget = t }
+                                let targets = noteTargets(p)
+                                if !targets.isEmpty {
+                                    Menu {
+                                        ForEach(targets) { t in
+                                            Button(t.title) { noteTarget = t }
+                                        }
+                                    } label: {
+                                        Text(targets.allSatisfy { $0.existingBody.isEmpty } ? "Add note" : "Edit note")
+                                            .font(.caption.weight(.semibold)).foregroundColor(Theme.primary)
                                     }
-                                } label: {
-                                    Text(((p.notes ?? []).isEmpty) ? "Add note" : "Edit note")
-                                        .font(.caption.weight(.semibold)).foregroundColor(Theme.primary)
                                 }
                             } else {
                                 Label("Locked", systemImage: "lock.fill").font(.caption2).foregroundColor(.secondary)
@@ -395,11 +402,16 @@ struct HomeShiftCard: View {
         .background(Theme.screenBackground)
         .cornerRadius(10)
 
-        // Documentation entry point — per resident for Main/Assisting, one
-        // home/shift note for floaters.
+        // Documentation entry point. Build 127 (Nick #evv 2026-11-22: "Add note
+        // is not what's used for documentation remove it"): the per-resident
+        // "— resident note / Add note" rows are gone — group homes document via
+        // the DAILY RECORD below. Only a floater's home / shift note remains.
+        let homeNoteTargets = noteTargets(open)
         VStack(alignment: .leading, spacing: 6) {
-            Text("DOCUMENTATION").font(.caption2.weight(.bold)).foregroundColor(.secondary)
-            ForEach(noteTargets(open)) { target in
+            if !homeNoteTargets.isEmpty {
+                Text("DOCUMENTATION").font(.caption2.weight(.bold)).foregroundColor(.secondary)
+            }
+            ForEach(homeNoteTargets) { target in
                 Button {
                     noteTarget = target
                 } label: {
@@ -418,9 +430,9 @@ struct HomeShiftCard: View {
 
             // Build 124 — the real CLA daily record per resident (visit
             // questions, ISP outcomes, activities, time away, nurse notes),
-            // the same record the dashboard shows. The note above is just the
-            // shift narrative; this is where the day actually gets documented.
-            Text("DAILY RECORD").font(.caption2.weight(.bold)).foregroundColor(.secondary).padding(.top, 4)
+            // the same record the dashboard shows. This is where the day
+            // actually gets documented.
+            Text("DAILY RECORD").font(.caption2.weight(.bold)).foregroundColor(.secondary).padding(.top, homeNoteTargets.isEmpty ? 0 : 4)
             ForEach(dailyTargets(open)) { target in
                 Button {
                     dailyTarget = target
@@ -492,11 +504,6 @@ struct HomeShiftCard: View {
         return HomeInfo(id: open.homeId, name: open.homeName ?? open.homeId, label: nil, residents: open.residents ?? [], roles: nil)
     }
 
-    /// Documentation targets for a punch = every role leg worked on it
-    /// (Main/Assisting legs → that resident's note, Floater leg → home note)
-    /// ∪ the current role ∪ any note already written. So a note started as
-    /// Main for A stays reachable after switching to B or Floater — the
-    /// server enforces the same leg rule on save.
     /// Every resident at the home for the open shift — the resident(s) on the
     /// caller's leg first, then the rest of the house (any staff on shift may
     /// document any resident, same as the web). Residents marked away are skipped.
@@ -511,37 +518,27 @@ struct HomeShiftCard: View {
         return ordered.map { HomeDailyRecordTarget(homeId: p.homeId, homeName: homeName, clientId: $0.0, clientName: $0.1, date: "today") }
     }
 
+    /// Note targets for a punch. Build 127: the home / shift note ONLY, offered
+    /// when a Floater leg was worked (or a home note already exists). Per-resident
+    /// notes are no longer offered — group homes document via the daily record
+    /// (Nick #evv 2026-11-22). Resident notes written on older builds stay on the
+    /// server/dashboard; the endpoints are unchanged for old installs.
     private func noteTargets(_ p: HomePunch) -> [HomeNoteTarget] {
-        let notes = p.notes ?? []
-        func body(for clientId: String?) -> String {
-            notes.first(where: { ($0.clientId ?? "") == (clientId ?? "") })?.body ?? ""
-        }
-        func residentName(_ cid: String) -> String {
-            (p.legs ?? []).first(where: { $0.clientId == cid })?.clientName
-                ?? (p.residents ?? []).first(where: { $0.id == cid })?.name
-                ?? notes.first(where: { $0.clientId == cid })?.clientName
-                ?? (p.clientId == cid ? p.clientName : nil) ?? cid
-        }
-        var residentIds: [String] = []
-        var wantsHome = false
-        for leg in (p.legs ?? []) {
-            if leg.role == "floater" { wantsHome = true }
-            else if let cid = leg.clientId, !residentIds.contains(cid) { residentIds.append(cid) }
-        }
-        if p.role == "floater" { wantsHome = true }
-        else if let cid = p.clientId, !residentIds.contains(cid) { residentIds.append(cid) }
-        for n in notes {
-            if let cid = n.clientId { if !residentIds.contains(cid) { residentIds.append(cid) } }
-            else { wantsHome = true }
-        }
-        var out = residentIds.map { cid in
-            HomeNoteTarget(punchId: p.id, clientId: cid, title: "\(residentName(cid)) — resident note", existingBody: body(for: cid))
-        }
-        if wantsHome || out.isEmpty {
-            out.append(HomeNoteTarget(punchId: p.id, clientId: nil, title: "Home / shift note", existingBody: body(for: nil)))
-        }
-        return out
+        HomeShiftCard.homeNoteTargets(p)
     }
+
+    /// Pure helper (static so it is testable without a view).
+    // BEGIN home-note-targets-source (executed by docs/grouphome-nonote-check)
+    static func homeNoteTargets(_ p: HomePunch) -> [HomeNoteTarget] {
+        let notes = p.notes ?? []
+        let homeNote = notes.first(where: { ($0.clientId ?? "").isEmpty })
+        let wantsHome = p.role == "floater"
+            || (p.legs ?? []).contains(where: { $0.role == "floater" })
+            || homeNote != nil
+        guard wantsHome else { return [] }
+        return [HomeNoteTarget(punchId: p.id, title: "Home / shift note", existingBody: homeNote?.body ?? "")]
+    }
+    // END home-note-targets-source
 }
 
 struct StaffingBadge: View {
@@ -739,16 +736,17 @@ struct HomeRoleSheet: View {
 
 // MARK: - Shift documentation
 
+/// Build 127 — home / shift note only (per-resident notes removed; residents
+/// are documented in the daily record).
 struct HomeNoteTarget: Identifiable, Hashable {
     let punchId: Int
-    let clientId: String?
     let title: String
     let existingBody: String
-    var id: String { "\(punchId)-\(clientId ?? "home")" }
+    var id: String { "\(punchId)-home" }
 }
 
-/// Simple note composer for a home shift (resident note or home note). Shares
-/// the Documentation look (title, body, Save) without the visit-only outcome
+/// Simple note composer for a floater's home / shift note. Shares the
+/// Documentation look (title, body, Save) without the visit-only outcome
 /// fields — nothing here is billable or goes to a visit note.
 struct HomeNoteSheet: View {
     let target: HomeNoteTarget
@@ -761,13 +759,6 @@ struct HomeNoteSheet: View {
     @State private var errorText: String?
     @State private var isSaving = false
     @State private var isLoading = true
-    /// Build 121 — visit questions that apply to this resident's note (server
-    /// v0.4.736+; empty for the home/shift note and on older servers).
-    @State private var questions: [ServerDocQuestion] = []
-    @State private var answers: [Int: String] = [:]
-    /// Resident note whose question list could not be loaded: Save stays off
-    /// so required questions can't be skipped by going offline.
-    @State private var questionsUnavailable = false
     /// First load seeds the editor from the server; Retry must not clobber
     /// text the DSP typed while offline.
     @State private var didSeedText = false
@@ -790,23 +781,6 @@ struct HomeNoteSheet: View {
                         .font(.caption.weight(.semibold)).foregroundColor(Theme.warning)
                 }
             }
-            if questionsUnavailable {
-                Section {
-                    Label("Couldn't load this resident's visit questions. Check your connection and try again.", systemImage: "wifi.exclamationmark")
-                        .font(.caption.weight(.semibold)).foregroundColor(Theme.warning)
-                    Button("Retry") { Task { await load() } }
-                        .disabled(isLoading)
-                }
-            }
-            if !questions.isEmpty {
-                Section(header: Text("Visit questions"),
-                        footer: (editable && !unansweredRequired.isEmpty) ? Text("Answer the required questions to save.").foregroundColor(Theme.danger) : nil) {
-                    ForEach(questions) { q in
-                        VisitQuestionCard(question: q, answer: answerBinding(for: q.id))
-                            .disabled(!editable || isSaving)
-                    }
-                }
-            }
             if let errorText {
                 Section { Text(errorText).foregroundColor(Theme.danger).font(.subheadline) }
             }
@@ -817,40 +791,14 @@ struct HomeNoteSheet: View {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button(isSaving ? "Saving…" : "Save") { save() }
-                    .disabled(!editable || isSaving || isLoading || questionsUnavailable || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !unansweredRequired.isEmpty)
+                    .disabled(!editable || isSaving || isLoading || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .task { await load() }
     }
 
-    private func answerBinding(for id: Int) -> Binding<String?> {
-        Binding(get: { answers[id] }, set: { answers[id] = $0 })
-    }
-
-    /// Same rule as DocumentationView: text needs non-empty trimmed, checkbox
-    /// needs at least one selection, radio needs an option.
-    private func isAnswered(_ q: ServerDocQuestion) -> Bool {
-        guard let raw = answers[q.id] else { return false }
-        if q.type == "checkbox" {
-            return !VisitQuestionCard.decodeCheckboxSelections(raw).isEmpty
-        }
-        return !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private var unansweredRequired: [ServerDocQuestion] {
-        questions.filter { $0.required && !isAnswered($0) }
-    }
-
-    /// Only resident notes carry questions; the home note sends nil so the
-    /// server leaves stored answers untouched.
-    private var answerPayload: [HomeNoteAnswerPayload]? {
-        guard !questions.isEmpty else { return nil }
-        return questions.map { HomeNoteAnswerPayload(questionId: $0.id, answer: answers[$0.id] ?? "") }
-    }
-
     private func load() async {
-        isLoading = true // Retry is disabled while a load is in flight
-        questionsUnavailable = false
+        isLoading = true
         errorText = nil
         // Seed exactly once, before any network call, so a Retry after a
         // failed load never throws away what the DSP typed meanwhile.
@@ -860,32 +808,16 @@ struct HomeNoteSheet: View {
         }
         do {
             let resp = try await APIClient.shared.fetchHomePunchNotes(punchId: target.punchId)
-            let existing = resp.notes.first(where: { ($0.clientId ?? "") == (target.clientId ?? "") })
+            let existing = resp.notes.first(where: { ($0.clientId ?? "").isEmpty })
             // Apply the server body only while the editor still holds the
             // untouched seed; an edited draft always wins.
             if let n = existing, text == target.existingBody { text = n.body }
-            if let cid = target.clientId, let qs = resp.questions[cid] {
-                questions = qs
-                var a: [Int: String] = [:]
-                for qa in existing?.questionAnswers ?? [] { a[qa.questionId] = qa.answer }
-                // A brand-new note starts on the configured defaults (like visits).
-                // An existing note never gets defaults stamped on by a body edit.
-                if existing == nil {
-                    for q in qs where a[q.id] == nil {
-                        if let dv = q.defaultValue, !dv.isEmpty { a[q.id] = dv }
-                    }
-                }
-                answers = a
-            }
             editable = resp.editable ?? true
             lockedReason = resp.lockedReason
             lastDay = resp.lastDay
         } catch {
             // Keep what the card already had; show why the refresh failed.
             errorText = HomeShiftStore.describe(error, fallback: "Couldn't load the note.")
-            // Resident notes may carry required visit questions we never saw —
-            // don't let an offline save skip them.
-            if target.clientId != nil { questionsUnavailable = true }
         }
         isLoading = false
     }
@@ -896,7 +828,7 @@ struct HomeNoteSheet: View {
         Task {
             defer { isSaving = false }
             do {
-                _ = try await APIClient.shared.saveHomePunchNote(punchId: target.punchId, clientId: target.clientId, body: text, questionAnswers: answerPayload)
+                _ = try await APIClient.shared.saveHomePunchNote(punchId: target.punchId, clientId: nil, body: text, questionAnswers: nil)
                 await store.refresh()
                 dismiss()
             } catch {
