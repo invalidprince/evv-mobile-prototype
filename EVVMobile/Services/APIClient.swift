@@ -4071,6 +4071,33 @@ actor APIClient {
 
     /// Due meds + PRN meds for the authenticated staff member — the same
     /// dueMedsForStaff payload the web My Day renders.
+    /// Seizure Log card payload (build 128 / server v0.4.839). An older server
+    /// without the route answers 404 → treated as "not enabled" so the card
+    /// stays hidden instead of erroring.
+    func fetchSeizureLogInfo() async throws -> SeizureLogInfo {
+        let url = URL(string: "\(baseURL)/me/seizure-log")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        addAuth(&request)
+        request.timeoutInterval = 15
+
+        let (data, response) = try await performRequest(request)
+        try checkAuth(response, data: data)
+        let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if statusCode == 404 {
+            return SeizureLogInfo(enabled: false, webPath: nil, logsPath: nil, clients: [])
+        }
+        guard statusCode == 200 else {
+            let errBody = (try? JSONDecoder().decode(APIErrorResponse.self, from: data))?.error ?? "Failed to fetch seizure log"
+            throw APIError.serverError(statusCode, errBody)
+        }
+        do {
+            return try JSONDecoder().decode(SeizureLogInfo.self, from: data)
+        } catch {
+            throw APIError.decodingError(error)
+        }
+    }
+
     func fetchDueMedications() async throws -> MedicationsResponse {
         let url = URL(string: "\(baseURL)/me/medications")!
         var request = URLRequest(url: url)

@@ -72,6 +72,13 @@ struct TodayView: View {
                         MedicationsDueCard()
                     }
 
+                    // Seizure Log (build 128 / server v0.4.839): sits with the
+                    // eMAR card. Hides itself unless the server says the role
+                    // may log seizures (GET /api/me/seizure-log).
+                    if appState.mode == .server {
+                        SeizureLogCard()
+                    }
+
                     // Pending sync items shown above incomplete notes
                     if !appState.offlineQueue.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
@@ -814,6 +821,131 @@ struct AssistedClockOutSheet: View {
                         .disabled(isSubmitting)
                 }
             }
+        }
+    }
+}
+
+
+// MARK: - Seizure Log card (build 128 / server v0.4.839)
+// Nick (#evv 2026-11-30): "Create a new feature... Must be accessible via the
+// app like the eMAR. It's a seizure log. When someone logs a seizure it would
+// ask the info from the client's seizure action plan. It should verify they
+// followed the seizure action plan and ask what steps were taken."
+//
+// The card lists today's individuals (GET /api/me/seizure-log — server-side
+// scope + the canLogSeizures role permission; old servers 404 → card hidden).
+// Tapping one opens the SERVER'S seizure-log form for that individual in the
+// in-app signed-in web view (POST /web-session/handoff, build 97) — the same
+// path Work-tab forms use, so the plan checklist, its validation and every
+// permission check live in ONE place (evv-poc seizure-log.js). Online-only by
+// construction, like recording a medication: nothing is queued offline.
+struct SeizureLogClient: Decodable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let hasPlan: Bool
+    let webPath: String
+}
+
+struct SeizureLogInfo: Decodable {
+    let enabled: Bool
+    let webPath: String?
+    let logsPath: String?
+    let clients: [SeizureLogClient]
+}
+
+private struct SeizureSafariItem: Identifiable {
+    let url: URL
+    var id: String { url.absoluteString }
+}
+
+struct SeizureLogCard: View {
+    @EnvironmentObject var appState: AppState
+    @State private var info: SeizureLogInfo?
+    @State private var safariItem: SeizureSafariItem?
+
+    private var online: Bool { appState.effectivelyOnline }
+
+    var body: some View {
+        Group {
+            if let info, info.enabled {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "brain.head.profile")
+                            .foregroundColor(Theme.primary)
+                        Text("Seizure Log")
+                            .font(.headline)
+                    }
+                    Text("Someone had a seizure? Log it and confirm the steps of their Seizure Action Plan.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    ForEach(info.clients) { client in
+                        Button { open(client.webPath) } label: {
+                            HStack(spacing: 8) {
+                                Text(client.name)
+                                    .foregroundColor(.primary)
+                                Spacer()
+                                if !client.hasPlan {
+                                    Text("No action plan")
+                                        .font(.caption2)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Theme.warning.opacity(0.18))
+                                        .cornerRadius(5)
+                                }
+                                Image(systemName: "chevron.right")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            .padding(.vertical, 6)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!online)
+                        .accessibilityIdentifier("seizureLogClient_\(client.id)")
+                    }
+                    HStack(spacing: 16) {
+                        Button { open(info.webPath ?? "/seizure-log/new") } label: {
+                            Label(info.clients.isEmpty ? "Log a seizure" : "Someone else\u{2026}", systemImage: "plus.circle")
+                                .font(.subheadline)
+                        }
+                        .disabled(!online)
+                        .accessibilityIdentifier("seizureLogNew")
+                        Button { open(info.logsPath ?? "/seizure-logs") } label: {
+                            Text("My logs").font(.subheadline)
+                        }
+                        .disabled(!online)
+                    }
+                    if !online {
+                        Text("Reconnect to log a seizure.")
+                            .font(.caption)
+                            .foregroundColor(Theme.warning)
+                    }
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.cardBackground)
+                .cornerRadius(14)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("seizureLogCard")
+            }
+        }
+        .task(id: online) { await load() }
+        .sheet(item: $safariItem, onDismiss: { Task { await load() } }) { item in
+            SafariView(url: item.url)
+        }
+    }
+
+    private func load() async {
+        guard online else { return }
+        if let fresh = try? await APIClient.shared.fetchSeizureLogInfo() {
+            info = fresh
+        }
+    }
+
+    private func open(_ path: String) {
+        Task {
+            guard let url = await APIClient.shared.portalURL(for: path) else { return }
+            await MainActor.run { safariItem = SeizureSafariItem(url: url) }
         }
     }
 }
