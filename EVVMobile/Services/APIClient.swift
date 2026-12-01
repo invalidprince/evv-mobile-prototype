@@ -4069,8 +4069,6 @@ actor APIClient {
 
     // MARK: - eMAR (v0.4.274 — online-only, NEVER queued)
 
-    /// Due meds + PRN meds for the authenticated staff member — the same
-    /// dueMedsForStaff payload the web My Day renders.
     /// Seizure Log card payload (build 128 / server v0.4.839). An older server
     /// without the route answers 404 → treated as "not enabled" so the card
     /// stays hidden instead of erroring.
@@ -4098,6 +4096,8 @@ actor APIClient {
         }
     }
 
+    /// Due meds + PRN meds for the authenticated staff member — the same
+    /// dueMedsForStaff payload the web My Day renders.
     func fetchDueMedications() async throws -> MedicationsResponse {
         let url = URL(string: "\(baseURL)/me/medications")!
         var request = URLRequest(url: url)

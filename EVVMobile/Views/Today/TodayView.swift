@@ -12,6 +12,11 @@ struct TodayView: View {
     @State private var missedTarget: MissedShiftItem?
     /// Server v0.4.662 — the forgotten shift being clocked out (assisted).
     @State private var assistTarget: ForgottenShiftOffer?
+    /// Build 129 — Seizure Log card payload (GET /api/me/seizure-log). Loaded
+    /// HERE, not inside the card: build 128 hung `.task` on a Group that was
+    /// empty until the load finished, and SwiftUI never runs modifiers on an
+    /// empty Group — so the request never fired and the card never appeared.
+    @State private var seizureInfo: SeizureLogInfo?
 
     private var greeting: String {
         let hour = Calendar.current.component(.hour, from: Date())
@@ -72,11 +77,13 @@ struct TodayView: View {
                         MedicationsDueCard()
                     }
 
-                    // Seizure Log (build 128 / server v0.4.839): sits with the
-                    // eMAR card. Hides itself unless the server says the role
-                    // may log seizures (GET /api/me/seizure-log).
-                    if appState.mode == .server {
-                        SeizureLogCard()
+                    // Seizure Log (build 128/129, server v0.4.839): sits with the
+                    // eMAR card and, like it, is hidden entirely unless the role
+                    // may log seizures (canLogSeizures) AND the staff member has
+                    // individuals today (GET /api/me/seizure-log).
+                    if appState.mode == .server, let info = seizureInfo,
+                       info.enabled, !info.clients.isEmpty {
+                        SeizureLogCard(info: info) { Task { await refreshSeizureLog() } }
                     }
 
                     // Pending sync items shown above incomplete notes
@@ -209,6 +216,7 @@ struct TodayView: View {
                     await appState.refreshDueMedications()
                     await appState.refreshMissedShifts()
                     await appState.refreshForgottenShift()
+                    await refreshSeizureLog()
                 } else {
                     appState.syncNow()
                     // Brief delay so the spinner is visible in mock mode
@@ -217,6 +225,9 @@ struct TodayView: View {
             }
             .background(Theme.screenBackground.ignoresSafeArea())
             .navigationBarHidden(true)
+            .task(id: appState.mode == .server && appState.effectivelyOnline) {
+                await refreshSeizureLog()
+            }
             .onAppear {
                 // Warm up GPS as soon as the Today screen shows so a clock-in
                 // moments later can use the cached fix instead of waiting.
@@ -858,87 +869,96 @@ private struct SeizureSafariItem: Identifiable {
     var id: String { url.absoluteString }
 }
 
+extension TodayView {
+    /// Online + server mode only; a failed fetch keeps the last payload (a
+    /// blip must not flash the card away mid-shift).
+    func refreshSeizureLog() async {
+        guard appState.mode == .server, appState.effectivelyOnline else { return }
+        if let fresh = try? await APIClient.shared.fetchSeizureLogInfo() {
+            await MainActor.run { seizureInfo = fresh }
+        }
+    }
+}
+
 struct SeizureLogCard: View {
     @EnvironmentObject var appState: AppState
-    @State private var info: SeizureLogInfo?
+    let info: SeizureLogInfo
+    /// Called when the web form sheet closes, so the list re-reads.
+    var onDismiss: () -> Void = {}
     @State private var safariItem: SeizureSafariItem?
 
     private var online: Bool { appState.effectivelyOnline }
 
     var body: some View {
-        Group {
-            if let info, info.enabled {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "brain.head.profile")
-                            .foregroundColor(Theme.primary)
-                        Text("Seizure Log")
-                            .font(.headline)
-                    }
-                    Text("Someone had a seizure? Log it and confirm the steps of their Seizure Action Plan.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    ForEach(info.clients) { client in
-                        Button { open(client.webPath) } label: {
-                            HStack(spacing: 8) {
-                                Text(client.name)
-                                    .foregroundColor(.primary)
-                                Spacer()
-                                if !client.hasPlan {
-                                    Text("No action plan")
-                                        .font(.caption2)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(Theme.warning.opacity(0.18))
-                                        .cornerRadius(5)
-                                }
-                                Image(systemName: "chevron.right")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-                            .padding(.vertical, 6)
-                            .contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("🧠")
+                Text("Seizure Log")
+                    .font(.headline)
+            }
+            Text("Someone had a seizure? Log it and confirm the steps of their Seizure Action Plan.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            ForEach(info.clients) { client in
+                Button { open(client.webPath) } label: {
+                    HStack(spacing: 8) {
+                        Text(client.name)
+                            .foregroundColor(.primary)
+                        Spacer()
+                        if client.hasPlan {
+                            Text("Action plan")
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Theme.success.opacity(0.15))
+                                .foregroundColor(Theme.success)
+                                .cornerRadius(5)
+                        } else {
+                            Text("No action plan")
+                                .font(.caption2)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Theme.warning.opacity(0.18))
+                                .cornerRadius(5)
                         }
-                        .buttonStyle(.plain)
-                        .disabled(!online)
-                        .accessibilityIdentifier("seizureLogClient_\(client.id)")
-                    }
-                    HStack(spacing: 16) {
-                        Button { open(info.webPath ?? "/seizure-log/new") } label: {
-                            Label(info.clients.isEmpty ? "Log a seizure" : "Someone else\u{2026}", systemImage: "plus.circle")
-                                .font(.subheadline)
-                        }
-                        .disabled(!online)
-                        .accessibilityIdentifier("seizureLogNew")
-                        Button { open(info.logsPath ?? "/seizure-logs") } label: {
-                            Text("My logs").font(.subheadline)
-                        }
-                        .disabled(!online)
-                    }
-                    if !online {
-                        Text("Reconnect to log a seizure.")
+                        Image(systemName: "chevron.right")
                             .font(.caption)
-                            .foregroundColor(Theme.warning)
+                            .foregroundColor(.secondary)
                     }
+                    .padding(.vertical, 6)
+                    .contentShape(Rectangle())
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.cardBackground)
-                .cornerRadius(14)
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("seizureLogCard")
+                .buttonStyle(.plain)
+                .disabled(!online)
+                .accessibilityIdentifier("seizureLogClient_\(client.id)")
+            }
+            HStack(spacing: 16) {
+                Button { open(info.webPath ?? "/seizure-log/new") } label: {
+                    Label("Someone else\u{2026}", systemImage: "plus.circle")
+                        .font(.subheadline)
+                }
+                .disabled(!online)
+                .accessibilityIdentifier("seizureLogNew")
+                Button { open(info.logsPath ?? "/seizure-logs") } label: {
+                    Text("My logs").font(.subheadline)
+                }
+                .disabled(!online)
+                .accessibilityIdentifier("seizureLogMyLogs")
+            }
+            if !online {
+                Text("Reconnect to log a seizure.")
+                    .font(.caption)
+                    .foregroundColor(Theme.warning)
             }
         }
-        .task(id: online) { await load() }
-        .sheet(item: $safariItem, onDismiss: { Task { await load() } }) { item in
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.cardBackground)
+        .cornerRadius(14)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("seizureLogCard")
+        .sheet(item: $safariItem, onDismiss: onDismiss) { item in
             SafariView(url: item.url)
-        }
-    }
-
-    private func load() async {
-        guard online else { return }
-        if let fresh = try? await APIClient.shared.fetchSeizureLogInfo() {
-            info = fresh
         }
     }
 
