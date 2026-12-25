@@ -10,6 +10,10 @@ struct MoreView: View {
     @State private var isSubmittingLog = false
     @State private var showLogSuccess = false
     @State private var showLogError = false
+    /// Cookbook (2026-12-25) — non-nil only when GET /me/cookbook/status
+    /// says the feature is on for THIS account (server-gated; 403/404 or an
+    /// older server keeps the row hidden). Memory-only.
+    @State private var cookbookStatus: CookbookStatus?
 
     var body: some View {
         NavigationView {
@@ -36,6 +40,23 @@ struct MoreView: View {
                         }
                     }
                     .padding(.vertical, 4)
+                }
+
+                // Cookbook — Recipe Inbox + Master Cookbook (2026-12-25). A
+                // pushed screen, not a tab: the 5-tab cap is full.
+                if let cb = cookbookStatus {
+                    Section(header: Text("Personal")) {
+                        NavigationLink(destination: CookbookView(initialStatus: cb)) {
+                            HStack {
+                                Label("Cookbook", systemImage: "book.fill")
+                                Spacer()
+                                if let n = cb.recipeCount {
+                                    Text("\(n)").foregroundColor(.secondary)
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("more.cookbook")
+                    }
                 }
 
                 // My Documents moved to the Work tab (build 29, per Nick
@@ -201,6 +222,7 @@ struct MoreView: View {
                 .listRowBackground(Color.clear)
             }
             .navigationTitle("More")
+            .task(id: cookbookProbeKey) { await probeCookbook() }
             .alert("Log submitted", isPresented: $showLogSuccess) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -225,6 +247,26 @@ struct MoreView: View {
         let build = (info["CFBundleVersion"] as? String) ?? "?"
         let label = "\(AppEnvironment.displayName) \(version) · Build \(build)"
         return AppEnvironment.isStaging ? "\(label) · \(AppEnvironment.apiHost)" : label
+    }
+
+    private var cookbookProbeKey: String {
+        "\(appState.mode == .server)-\(appState.isDemoMode)-\(appState.effectivelyOnline)-\(appState.serverStaff?.id ?? "")"
+    }
+
+    /// Server mode only (never mock / App Review demo). A transport failure
+    /// keeps the last answer so the row doesn't flicker while offline.
+    private func probeCookbook() async {
+        guard appState.mode == .server, !appState.isDemoMode, appState.serverStaff != nil else {
+            cookbookStatus = nil
+            return
+        }
+        guard appState.effectivelyOnline else { return }
+        do {
+            cookbookStatus = try await CookbookAPI.shared.status()
+        } catch {
+            if case APIError.networkError = error { return }
+            cookbookStatus = nil
+        }
     }
 
     private func submitLog() {

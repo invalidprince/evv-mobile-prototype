@@ -64,6 +64,11 @@
 		EA98B92D1FDC0EC5F434A675 /* ShiftRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EF2CC23C27AE5D8936E2623 /* ShiftRow.swift */; };
 		ED6C4A56E32AC020351F1AB7 /* DeleteRequestSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 675AD19AC65A993CD6C7C0A2 /* DeleteRequestSheet.swift */; };
 		EE1E5B614A13991388147ADD /* UnscheduledVisitSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E901FDBCC170EE39F601A79 /* UnscheduledVisitSheet.swift */; };
+		C00CB00C0000000000000011 /* CookbookModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00CB00C0000000000000012 /* CookbookModels.swift */; };
+		C00CB00C0000000000000021 /* CookbookAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00CB00C0000000000000022 /* CookbookAPI.swift */; };
+		C00CB00C0000000000000031 /* CookbookView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00CB00C0000000000000032 /* CookbookView.swift */; };
+		C00CB00C0000000000000041 /* RecipeDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00CB00C0000000000000042 /* RecipeDetailView.swift */; };
+		C00CB00C0000000000000051 /* RecipeImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00CB00C0000000000000052 /* RecipeImportSheet.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -140,6 +145,11 @@
 		F4CD8D7E3B1AAC27D8DFC2A4 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
 		FE6BC3B85F893A88BCBE38F1 /* ScheduleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleView.swift; sourceTree = "<group>"; };
 		A1B2C30D4E5F60718293A4B6 /* OpenShiftBoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenShiftBoardView.swift; sourceTree = "<group>"; };
+		C00CB00C0000000000000012 /* CookbookModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CookbookModels.swift; sourceTree = "<group>"; };
+		C00CB00C0000000000000022 /* CookbookAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CookbookAPI.swift; sourceTree = "<group>"; };
+		C00CB00C0000000000000032 /* CookbookView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CookbookView.swift; sourceTree = "<group>"; };
+		C00CB00C0000000000000042 /* RecipeDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeDetailView.swift; sourceTree = "<group>"; };
+		C00CB00C0000000000000052 /* RecipeImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeImportSheet.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -247,6 +257,7 @@
 				9CA54E4B0B8F793BF003B821 /* PunchReminderCenter.swift */,
 				7A1C0E55B2D94F11A0C3B115 /* PushRegistration.swift */,
 				A3C86CD2A918321B8E58E5D8 /* SpeechRecognizer.swift */,
+				C00CB00C0000000000000022 /* CookbookAPI.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -283,6 +294,7 @@
 			children = (
 				CC841528113A66996FC21FF1 /* MockData.swift */,
 				75A592BA84612CB09A2A4F61 /* Models.swift */,
+				C00CB00C0000000000000012 /* CookbookModels.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -330,6 +342,7 @@
 				7E44BC4A4AF447592EB2E844 /* Schedule */,
 				569CD3722CCA6D9D42548777 /* Today */,
 				A1B2C3D4E5F6A7B8C9D00003 /* Work */,
+				C00CB00C0000000000000001 /* Cookbook */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -370,6 +383,16 @@
 				A1B2C3D4E5F6A7B8C9D00005 /* RequestShiftSheet.swift */,
 			);
 			path = Work;
+			sourceTree = "<group>";
+		};
+		C00CB00C0000000000000001 /* Cookbook */ = {
+			isa = PBXGroup;
+			children = (
+				C00CB00C0000000000000032 /* CookbookView.swift */,
+				C00CB00C0000000000000042 /* RecipeDetailView.swift */,
+				C00CB00C0000000000000052 /* RecipeImportSheet.swift */,
+			);
+			path = Cookbook;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -555,6 +578,11 @@
 				2AAD97A6EE616BD576774C86 /* SpeechRecognizer.swift in Sources */,
 				C47A7068FCEA6C8B0F3B62B6 /* Theme.swift in Sources */,
 				A1B2C3D4E5F6A7B8C9D00075 /* KeyboardDismiss.swift in Sources */,
+				C00CB00C0000000000000011 /* CookbookModels.swift in Sources */,
+				C00CB00C0000000000000021 /* CookbookAPI.swift in Sources */,
+				C00CB00C0000000000000031 /* CookbookView.swift in Sources */,
+				C00CB00C0000000000000041 /* RecipeDetailView.swift in Sources */,
+				C00CB00C0000000000000051 /* RecipeImportSheet.swift in Sources */,
 				0376BEBCD3AF6049465FD4E6 /* TimeFixSheet.swift in Sources */,
 				2F389F8408447CC5DCA4B2EB /* TodayView.swift in Sources */,
 				EE1E5B614A13991388147ADD /* UnscheduledVisitSheet.swift in Sources */,

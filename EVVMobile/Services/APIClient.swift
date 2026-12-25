@@ -4232,6 +4232,21 @@ actor APIClient {
         }
     }
 
+    // MARK: - Cookbook passthrough (Recipe Inbox, 2026-12-25)
+
+    /// Authenticated round-trip for the isolated CookbookAPI client
+    /// (Services/CookbookAPI.swift). Inherits bearer + 401 refresh/sign-out
+    /// handling + build stamping + idempotent-GET transient retry; returns
+    /// the raw body and status so CookbookAPI owns all cookbook mapping.
+    /// Never used for EVV records and never queued offline.
+    func cookbookRoundTrip(_ original: URLRequest) async throws -> (Data, Int) {
+        var request = original
+        addAuth(&request)
+        let (data, response) = try await performRequest(request)
+        try checkAuth(response, data: data)
+        return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+
     private func addAuth(_ request: inout URLRequest) {
         if let token = token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
