@@ -11,7 +11,8 @@
 // $() trick: "https:/$()/host" expands to "https://host".
 
 EVV_ENVIRONMENT_NAME = live
-EVV_DISPLAY_NAME = EVV Mobile
+// Unity rebrand 2026-12-29: user-facing name only — bundle id, target, scheme unchanged.
+EVV_DISPLAY_NAME = Unity
 EVV_API_BASE_URL = https:/$()/d2hmfpgqkgeyu.cloudfront.net/api
 
 // Google iOS OAuth client (GCP project 965407510424, type "iOS", bundle net.fbhi.evvmobile)

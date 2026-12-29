@@ -237,9 +237,9 @@ struct MoreView: View {
         .navigationViewStyle(.stack)
     }
 
-    /// "EVV Mobile 0.1.0 · Build 59" — straight from the bundle so it can
+    /// "Unity 0.1.1 · Build 131" — straight from the bundle so it can
     /// never drift from what TestFlight shows. The staging app reads
-    /// "EVV Staging 0.1.0 · Build N · d2vx4uq6k3g4bo.cloudfront.net" (display
+    /// "Unity Staging 0.1.1 · Build N · d2vx4uq6k3g4bo.cloudfront.net" (display
     /// name + API host come from the bundle too).
     static var buildLabel: String {
         let info = Bundle.main.infoDictionary ?? [:]

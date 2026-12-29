@@ -363,7 +363,7 @@ struct UpdateRequiredView: View {
             Text("Update required")
                 .font(.title.bold())
             VStack(spacing: 8) {
-                Text("This version of the EVV app (build \(AppUpdateGate.currentBuild)) is no longer supported. Install the latest build from TestFlight to keep clocking in and out.")
+                Text("This version of the Unity app (build \(AppUpdateGate.currentBuild)) is no longer supported. Install the latest build from TestFlight to keep clocking in and out.")
                     .multilineTextAlignment(.center)
                     .foregroundColor(.secondary)
                 if let m = gate.message {

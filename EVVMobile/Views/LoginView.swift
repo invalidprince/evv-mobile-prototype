@@ -18,14 +18,25 @@ struct LoginView: View {
             Spacer()
 
             VStack(spacing: 12) {
-                Image(systemName: "checkmark.shield.fill")
-                    .font(.system(size: 56))
-                    .foregroundColor(AppEnvironment.isStaging ? .orange : Theme.primary)
+                // Unity brand mark (2026-12-29 rebrand) — the full-bleed app-icon
+                // artwork, rounded like a home-screen tile.
+                Image("UnityMark")
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 88, height: 88)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .stroke(Theme.brandLavender.opacity(0.25), lineWidth: 1)
+                    )
+                    .shadow(color: Theme.brandViolet.opacity(0.35), radius: 18, x: 0, y: 6)
+                    .accessibilityHidden(true)
                 Text(AppEnvironment.displayName)
                     .font(.largeTitle.bold())
+                    .foregroundColor(.white)
                 Text("Electronic Visit Verification")
                     .font(.subheadline)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(Theme.brandLavender)
                 if AppEnvironment.isStaging {
                     // Staging build: same code, different bundle + backend. Make it
                     // impossible to confuse with the live app at a glance.
@@ -51,13 +62,13 @@ struct LoginView: View {
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
                         .padding()
-                        .background(Color(.systemGray6))
+                        .background(Color.white.opacity(0.08))
                         .cornerRadius(10)
 
                     SecureField("Password", text: $password)
                         .textContentType(.password)
                         .padding()
-                        .background(Color(.systemGray6))
+                        .background(Color.white.opacity(0.08))
                         .cornerRadius(10)
 
                     Button(action: doAccountLogin) {
@@ -74,7 +85,7 @@ struct LoginView: View {
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: 52)
-                        .background(Theme.primary)
+                        .background(Theme.brandGradient)
                         .cornerRadius(12)
                     }
                     .disabled(isAccountLoggingIn || email.isEmpty || password.isEmpty)
@@ -112,7 +123,7 @@ struct LoginView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 52)
-                    .background(Color(.systemGray2))
+                    .background(Color.white.opacity(0.14))
                     .cornerRadius(12)
                 }
                 .disabled(isGoogleLoggingIn)
@@ -135,7 +146,11 @@ struct LoginView: View {
                 .foregroundColor(.secondary)
                 .padding(.bottom, 8)
         }
-        .background(Theme.screenBackground.ignoresSafeArea())
+        // Unity rebrand: login always renders on the brand navy, so force the dark
+        // variants of the system colors (fields, secondary text, dividers) for
+        // contrast regardless of the device appearance setting.
+        .environment(\.colorScheme, .dark)
+        .background(Theme.brandNavy.ignoresSafeArea())
         // Build 75: email + password. No scroll container here, so drag is a
         // no-op by construction — Done bar and tap-outside are what matter,
         // and the modifier is applied whole so login can't drift from the

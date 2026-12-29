@@ -30,7 +30,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>130</string>
+	<string>131</string>
 	<key>EVVAPIBaseURL</key>
 	<string>$(EVV_API_BASE_URL)</string>
 	<key>EVVEnvironmentName</key>
@@ -46,13 +46,13 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>EVV uses the camera to photograph your compliance documents (license, insurance, trainings) for upload.</string>
+	<string>Unity uses the camera to photograph your compliance documents (license, insurance, trainings) for upload.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>EVV verifies your location at visit start/end as required by Medicaid EVV rules.</string>
+	<string>Unity verifies your location at visit start/end as required by Medicaid EVV rules.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>EVV uses the microphone to dictate visit notes hands-free.</string>
+	<string>Unity uses the microphone to dictate visit notes hands-free.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>EVV uses on-device speech recognition to transcribe your voice into visit notes.</string>
+	<string>Unity uses on-device speech recognition to transcribe your voice into visit notes.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

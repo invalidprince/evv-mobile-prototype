@@ -32,8 +32,9 @@ enum AppEnvironment {
     /// Host shown on staging badges, e.g. "d2vx4uq6k3g4bo.cloudfront.net".
     static var apiHost: String { URL(string: apiBaseURL)?.host ?? apiBaseURL }
 
-    /// `CFBundleDisplayName` — "EVV Mobile" (live) / "EVV Staging".
-    static let displayName: String = infoString("CFBundleDisplayName") ?? "EVV Mobile"
+    /// `CFBundleDisplayName` — "Unity" (live) / "Unity Staging" (rebrand 2026-12-29;
+    /// was "EVV Mobile" / "EVV Staging").
+    static let displayName: String = infoString("CFBundleDisplayName") ?? "Unity"
 
     /// App Review demo credentials (`EVVReviewDemoEmail` / `EVVReviewDemoPassword`,
     /// from the xcconfig). `nil` when either is unset — the demo login is then off.

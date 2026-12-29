@@ -10,7 +10,8 @@
 // $() trick: "https:/$()/host" expands to "https://host".
 
 EVV_ENVIRONMENT_NAME = staging
-EVV_DISPLAY_NAME = EVV Staging
+// Unity rebrand 2026-12-29: user-facing name only — bundle id, target, scheme unchanged.
+EVV_DISPLAY_NAME = Unity Staging
 EVV_API_BASE_URL = https:/$()/d2vx4uq6k3g4bo.cloudfront.net/api
 
 // Google iOS OAuth client for the STAGING bundle — NOT CREATED YET.
