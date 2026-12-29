@@ -479,7 +479,7 @@ struct AppUpdateBanner: View {
             banner(color: Theme.primary,
                    icon: "arrow.down.circle.fill",
                    title: "Update available",
-                   detail: gate.message ?? "A newer build of the EVV app is in TestFlight.",
+                   detail: gate.message ?? "A newer build of Unity is in TestFlight.",
                    dismiss: { gate.softDismissed = true })
         case .hardPending where !gate.pendingDismissed:
             banner(color: .orange,

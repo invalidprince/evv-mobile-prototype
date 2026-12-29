@@ -34,7 +34,7 @@ struct LoginView: View {
                 Text(AppEnvironment.displayName)
                     .font(.largeTitle.bold())
                     .foregroundColor(.white)
-                Text("Electronic Visit Verification")
+                Text("Care Coordination Platform")
                     .font(.subheadline)
                     .foregroundColor(Theme.brandLavender)
                 if AppEnvironment.isStaging {
