@@ -11,7 +11,9 @@
 
 EVV_ENVIRONMENT_NAME = staging
 // Unity rebrand 2026-12-29: user-facing name only — bundle id, target, scheme unchanged.
-EVV_DISPLAY_NAME = Unity Staging
+// 2026-12-29 (later): brand lockup is "Unity EMR". "Unity EMR Staging" truncates on the
+// home screen (~12-13 chars fit), so staging is "Unity EMR Stg".
+EVV_DISPLAY_NAME = Unity EMR Stg
 EVV_API_BASE_URL = https:/$()/d2vx4uq6k3g4bo.cloudfront.net/api
 
 // Google iOS OAuth client for the STAGING bundle — NOT CREATED YET.

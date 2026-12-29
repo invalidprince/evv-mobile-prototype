@@ -12,7 +12,8 @@
 
 EVV_ENVIRONMENT_NAME = live
 // Unity rebrand 2026-12-29: user-facing name only — bundle id, target, scheme unchanged.
-EVV_DISPLAY_NAME = Unity
+// 2026-12-29 (later): brand lockup is "Unity EMR" (Nick's final naming decision).
+EVV_DISPLAY_NAME = Unity EMR
 EVV_API_BASE_URL = https:/$()/d2hmfpgqkgeyu.cloudfront.net/api
 
 // Google iOS OAuth client (GCP project 965407510424, type "iOS", bundle net.fbhi.evvmobile)

@@ -32,9 +32,14 @@ enum AppEnvironment {
     /// Host shown on staging badges, e.g. "d2vx4uq6k3g4bo.cloudfront.net".
     static var apiHost: String { URL(string: apiBaseURL)?.host ?? apiBaseURL }
 
-    /// `CFBundleDisplayName` — "Unity" (live) / "Unity Staging" (rebrand 2026-12-29;
-    /// was "EVV Mobile" / "EVV Staging").
-    static let displayName: String = infoString("CFBundleDisplayName") ?? "Unity"
+    /// `CFBundleDisplayName` — "Unity EMR" (live) / "Unity EMR Stg" (rebrand 2026-12-29;
+    /// was "EVV Mobile" / "EVV Staging", then briefly "Unity" / "Unity Staging").
+    static let displayName: String = infoString("CFBundleDisplayName") ?? brandName
+
+    /// Brand lockup shown as the login title on BOTH targets (staging is flagged by
+    /// its orange badge, so the title stays the clean brand, not "Unity EMR Stg").
+    /// Mid-sentence copy keeps the short name "Unity".
+    static let brandName = "Unity EMR"
 
     /// App Review demo credentials (`EVVReviewDemoEmail` / `EVVReviewDemoPassword`,
     /// from the xcconfig). `nil` when either is unset — the demo login is then off.

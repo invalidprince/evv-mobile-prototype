@@ -31,7 +31,7 @@ struct LoginView: View {
                     )
                     .shadow(color: Theme.brandViolet.opacity(0.35), radius: 18, x: 0, y: 6)
                     .accessibilityHidden(true)
-                Text(AppEnvironment.displayName)
+                Text(AppEnvironment.brandName)
                     .font(.largeTitle.bold())
                     .foregroundColor(.white)
                 Text("Care Coordination Platform")

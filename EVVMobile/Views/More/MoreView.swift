@@ -237,9 +237,9 @@ struct MoreView: View {
         .navigationViewStyle(.stack)
     }
 
-    /// "Unity 0.1.1 · Build 131" — straight from the bundle so it can
+    /// "Unity EMR 0.1.1 · Build 133" — straight from the bundle so it can
     /// never drift from what TestFlight shows. The staging app reads
-    /// "Unity Staging 0.1.1 · Build N · d2vx4uq6k3g4bo.cloudfront.net" (display
+    /// "Unity EMR Stg 0.1.1 · Build N · d2vx4uq6k3g4bo.cloudfront.net" (display
     /// name + API host come from the bundle too).
     static var buildLabel: String {
         let info = Bundle.main.infoDictionary ?? [:]
