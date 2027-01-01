@@ -58,7 +58,14 @@ struct UnityProposalCard: View {
                     ForEach(Array(pairs.enumerated()), id: \.offset) { _, kv in
                         HStack(alignment: .top, spacing: 6) {
                             Text(kv.0).font(.caption).foregroundColor(.secondary).frame(minWidth: 70, alignment: .leading)
-                            Text(kv.1).font(.caption)
+                            if let url = UnityLinks.webURL(kv.1) {
+                                Link(destination: url) {
+                                    Text(UnityLinks.display(url)).font(.caption).foregroundColor(Theme.primary).underline().lineLimit(1)
+                                }
+                                .accessibilityIdentifier("unity.proposal.fieldLink")
+                            } else {
+                                Text(kv.1).font(.caption)
+                            }
                         }
                     }
                 }
@@ -102,6 +109,21 @@ struct UnityProposalCard: View {
                 }
                 if let e = result.error, !e.isEmpty, proposal.status == "failed" {
                     Text(e).font(.caption).foregroundColor(Theme.danger)
+                }
+                if let url = UnityLinks.webURL(result.link) {
+                    Link(destination: url) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.up.right.square")
+                            Text("Open").bold()
+                            Text(UnityLinks.display(url, limit: 40)).foregroundColor(.secondary).lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .font(.footnote)
+                        .foregroundColor(Theme.primary)
+                        .padding(.horizontal, 10).frame(minHeight: 34)
+                        .background(Theme.primary.opacity(0.12)).cornerRadius(10)
+                    }
+                    .accessibilityIdentifier("unity.proposal.resultLink")
                 }
             }
 

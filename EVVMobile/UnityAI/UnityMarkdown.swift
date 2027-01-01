@@ -99,11 +99,59 @@ enum UnityMarkdown {
     }
 
     /// Inline markdown → AttributedString; falls back to plain text on parse errors.
+    /// [text](https://…) links come from the Markdown parser; bare http(s) URLs
+    /// are auto-linked afterwards so they're tappable in Text too.
     static func inline(_ s: String) -> AttributedString {
         if let a = try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
-            return a
+            return autolink(a)
         }
-        return AttributedString(s)
+        return autolink(AttributedString(s))
+    }
+
+    private static let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
+    /// Adds `.link` to bare http(s) URLs that aren't already part of a link run.
+    static func autolink(_ input: AttributedString) -> AttributedString {
+        guard let detector = detector else { return input }
+        var a = input
+        let plain = String(a.characters)
+        let ns = NSRange(plain.startIndex..<plain.endIndex, in: plain)
+        for match in detector.matches(in: plain, options: [], range: ns) {
+            guard let url = match.url, UnityLinks.isWeb(url),
+                  let r = Range(match.range, in: plain) else { continue }
+            let lo = plain.distance(from: plain.startIndex, to: r.lowerBound)
+            let hi = plain.distance(from: plain.startIndex, to: r.upperBound)
+            let start = a.characters.index(a.startIndex, offsetBy: lo)
+            let end = a.characters.index(a.startIndex, offsetBy: hi)
+            let range = start..<end
+            if a[range].runs.contains(where: { $0.link != nil }) { continue }
+            a[range].link = url
+        }
+        return a
+    }
+}
+
+/// Helpers for rendering server-provided result / preview links.
+enum UnityLinks {
+    static func isWeb(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty else { return false }
+        return true
+    }
+
+    /// Returns a URL only when the whole (trimmed) string is a valid http(s) URL.
+    static func webURL(_ s: String?) -> URL? {
+        guard let t = s?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty,
+              !t.contains(" "), let url = URL(string: t), isWeb(url) else { return nil }
+        return url
+    }
+
+    /// host + path, truncated to `limit` characters for compact display.
+    static func display(_ url: URL, limit: Int = 60) -> String {
+        var s = (url.host ?? "") + url.path
+        if s.hasSuffix("/") { s.removeLast() }
+        if s.count > limit { s = String(s.prefix(limit - 1)) + "…" }
+        return s
     }
 }
 
