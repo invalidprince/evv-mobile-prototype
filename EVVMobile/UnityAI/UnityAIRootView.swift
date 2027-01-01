@@ -29,6 +29,7 @@ struct UnityAIRootView: View {
     @State private var booted = false
     @ObservedObject private var notifications = UnityNotificationCenter.shared
     @FocusState private var inputFocused: Bool
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationView {
@@ -84,6 +85,8 @@ struct UnityAIRootView: View {
                 UnitySettingsView(store: store)
             }
             .onChange(of: notifications.pendingDeepLink) { _ in Task { await consumeDeepLink() } }
+            // Build 138: pause polling in the background, resume the SAME run on return (never an offline banner for suspension).
+            .onChange(of: scenePhase) { phase in store.scenePhaseChanged(active: phase == .active) }
             .alert("Sign out of Unity AI?", isPresented: $showSignOutConfirm) {
                 Button("Cancel", role: .cancel) {}
                 Button("Sign out", role: .destructive) {
