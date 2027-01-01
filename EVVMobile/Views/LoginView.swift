@@ -34,9 +34,17 @@ struct LoginView: View {
                 Text(AppEnvironment.brandName)
                     .font(.largeTitle.bold())
                     .foregroundColor(.white)
+                #if UNITY_AI
+                Text("Your Unity assistant — full thinking power, signed in as you")
+                    .font(.subheadline)
+                    .multilineTextAlignment(.center)
+                    .foregroundColor(Theme.brandLavender)
+                    .padding(.horizontal, 24)
+                #else
                 Text("Care Coordination Platform")
                     .font(.subheadline)
                     .foregroundColor(Theme.brandLavender)
+                #endif
                 if AppEnvironment.isStaging {
                     // Staging build: same code, different bundle + backend. Make it
                     // impossible to confuse with the live app at a glance.
@@ -54,6 +62,9 @@ struct LoginView: View {
             Spacer()
 
             VStack(spacing: 16) {
+                // Unity AI (2027-01-01): Google SSO only — same sign-in as the
+                // dashboard, no email/password form, no second auth system.
+                #if !UNITY_AI
                 // MARK: - Account Login (email + password)
                 VStack(spacing: 12) {
                     TextField("Email", text: $email)
@@ -102,6 +113,7 @@ struct LoginView: View {
                     Text("or").font(.caption).foregroundColor(.secondary)
                     Rectangle().fill(Color(.systemGray4)).frame(height: 1)
                 }
+                #endif
 
                 // MARK: - Google Sign-In
                 Button(action: doGoogleLogin) {

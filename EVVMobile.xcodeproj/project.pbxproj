@@ -79,6 +79,20 @@
 			remoteGlobalIDString = 8BE210C930D1DC4BBCD4DB37;
 			remoteInfo = EVVMobile;
 		};
+		UA10000000000000000000A5 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0709E99061B8B7C5FB0C0293 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2668C65551F33EBA7C4C382D;
+			remoteInfo = EVVMobileStaging;
+		};
+		UA20000000000000000000B5 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0709E99061B8B7C5FB0C0293 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2668C65551F33EBA7C4C382D;
+			remoteInfo = EVVMobileStaging;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
@@ -150,6 +164,8 @@
 		C00CB00C0000000000000032 /* CookbookView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CookbookView.swift; sourceTree = "<group>"; };
 		C00CB00C0000000000000042 /* RecipeDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeDetailView.swift; sourceTree = "<group>"; };
 		C00CB00C0000000000000052 /* RecipeImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeImportSheet.swift; sourceTree = "<group>"; };
+		UA10000000000000000000A1 /* UnityAITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = UnityAITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		UA20000000000000000000B1 /* UnityAIUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = UnityAIUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -171,6 +187,16 @@
 				1AE7CF2043B5DCACF9355CEE /* Exceptions for "EVVMobile" folder in "EVVMobileStaging" target */,
 			);
 			path = EVVMobile;
+			sourceTree = "<group>";
+		};
+		UA10000000000000000000A2 /* UnityAITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = UnityAITests;
+			sourceTree = "<group>";
+		};
+		UA20000000000000000000B2 /* UnityAIUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = UnityAIUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -240,6 +266,8 @@
 				DFD57A6F6C4A703E6A799FB6 /* EVVMobile.app */,
 				0F5E94A86282E3B10A31A7D9 /* EVVMobileStaging.app */,
 				B3225BEC89B0945E9D42208E /* EVVMobileUITests.xctest */,
+				UA20000000000000000000B1 /* UnityAIUITests.xctest */,
+				UA10000000000000000000A1 /* UnityAITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -268,6 +296,7 @@
 				320F767FEC3E009968EFA2CF /* EVVMobile */,
 				C9050CE006BD9B361AEB2417 /* EVVMobile (staging, folder-synced) */,
 				6658CF1EF76BD01EE22779CA /* EVVMobileUITests */,
+				UA10000000000000000000A2 /* UnityAITests */,
 				3824E1040FD34FD932E706DC /* Products */,
 			);
 			sourceTree = "<group>";
@@ -455,6 +484,48 @@
 			productReference = 0F5E94A86282E3B10A31A7D9 /* EVVMobileStaging.app */;
 			productType = "com.apple.product-type.application";
 		};
+		UA10000000000000000000A3 /* UnityAITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = UA10000000000000000000A7 /* Build configuration list for PBXNativeTarget "UnityAITests" */;
+			buildPhases = (
+				UA10000000000000000000A6 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				UA10000000000000000000A4 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				UA10000000000000000000A2 /* UnityAITests */,
+			);
+			name = UnityAITests;
+			packageProductDependencies = (
+			);
+			productName = UnityAITests;
+			productReference = UA10000000000000000000A1 /* UnityAITests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		UA20000000000000000000B3 /* UnityAIUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = UA20000000000000000000B7 /* Build configuration list for PBXNativeTarget "UnityAIUITests" */;
+			buildPhases = (
+				UA20000000000000000000B6 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				UA20000000000000000000B4 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				UA20000000000000000000B2 /* UnityAIUITests */,
+			);
+			name = UnityAIUITests;
+			packageProductDependencies = (
+			);
+			productName = UnityAIUITests;
+			productReference = UA20000000000000000000B1 /* UnityAIUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -473,6 +544,14 @@
 					};
 					2668C65551F33EBA7C4C382D = {
 						ProvisioningStyle = Automatic;
+					};
+					UA20000000000000000000B3 = {
+						ProvisioningStyle = Automatic;
+						TestTargetID = 2668C65551F33EBA7C4C382D;
+					};
+					UA10000000000000000000A3 = {
+						ProvisioningStyle = Automatic;
+						TestTargetID = 2668C65551F33EBA7C4C382D;
 					};
 				};
 			};
@@ -493,6 +572,8 @@
 				8BE210C930D1DC4BBCD4DB37 /* EVVMobile */,
 				2668C65551F33EBA7C4C382D /* EVVMobileStaging */,
 				3F2C5494D3769770251DA0B1 /* EVVMobileUITests */,
+				UA10000000000000000000A3 /* UnityAITests */,
+				UA20000000000000000000B3 /* UnityAIUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -598,6 +679,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		UA10000000000000000000A6 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		UA20000000000000000000B6 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -605,6 +700,16 @@
 			isa = PBXTargetDependency;
 			target = 8BE210C930D1DC4BBCD4DB37 /* EVVMobile */;
 			targetProxy = 6A1D8D39EFB536D4578480A4 /* PBXContainerItemProxy */;
+		};
+		UA10000000000000000000A4 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2668C65551F33EBA7C4C382D /* EVVMobileStaging */;
+			targetProxy = UA10000000000000000000A5 /* PBXContainerItemProxy */;
+		};
+		UA20000000000000000000B4 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2668C65551F33EBA7C4C382D /* EVVMobileStaging */;
+			targetProxy = UA20000000000000000000B5 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -848,6 +953,86 @@
 			};
 			name = Release;
 		};
+		UA10000000000000000000A8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = net.fbhi.evvmobile.staging.unitytests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.7;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/EVVMobileStaging.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)EVVMobileStaging";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) UNITY_AI";
+			};
+			name = Debug;
+		};
+		UA10000000000000000000A9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = net.fbhi.evvmobile.staging.unitytests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.7;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/EVVMobileStaging.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)EVVMobileStaging";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) UNITY_AI";
+			};
+			name = Release;
+		};
+		UA20000000000000000000B8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = net.fbhi.evvmobile.staging.unityuitests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.7;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = EVVMobileStaging;
+			};
+			name = Debug;
+		};
+		UA20000000000000000000B9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = net.fbhi.evvmobile.staging.unityuitests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.7;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = EVVMobileStaging;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -883,6 +1068,24 @@
 			buildConfigurations = (
 				7620CA802A3B18D3C4F03F0C /* Debug */,
 				5F0CE533D2DB630ED0964B94 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		UA10000000000000000000A7 /* Build configuration list for PBXNativeTarget "UnityAITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				UA10000000000000000000A8 /* Debug */,
+				UA10000000000000000000A9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		UA20000000000000000000B7 /* Build configuration list for PBXNativeTarget "UnityAIUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				UA20000000000000000000B8 /* Debug */,
+				UA20000000000000000000B9 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

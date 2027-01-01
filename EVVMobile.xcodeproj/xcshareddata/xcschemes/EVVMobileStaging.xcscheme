@@ -38,6 +38,26 @@
          </BuildableReference>
       </MacroExpansion>
       <Testables>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "UA10000000000000000000A3"
+               BuildableName = "UnityAITests.xctest"
+               BlueprintName = "UnityAITests"
+               ReferencedContainer = "container:EVVMobile.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "UA20000000000000000000B3"
+               BuildableName = "UnityAIUITests.xctest"
+               BlueprintName = "UnityAIUITests"
+               ReferencedContainer = "container:EVVMobile.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

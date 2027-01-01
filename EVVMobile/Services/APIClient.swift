@@ -2529,7 +2529,9 @@ actor APIClient {
         baseURL.hasSuffix("/api") ? String(baseURL.dropLast(4)) : baseURL
     }
 
-    private func webHandoffPath(next: String) async throws -> String {
+    // Internal (not private) since 2027-01-01: Unity AI (UnityWebSession) reuses this
+    // exact exchange to mint the dashboard session its /ai calls ride on.
+    func webHandoffPath(next: String) async throws -> String {
         let url = URL(string: "\(baseURL)/web-session/handoff")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"

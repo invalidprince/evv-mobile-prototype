@@ -39,7 +39,12 @@ enum AppEnvironment {
     /// Brand lockup shown as the login title on BOTH targets (staging is flagged by
     /// its orange badge, so the title stays the clean brand, not "Unity EMR Stg").
     /// Mid-sentence copy keeps the short name "Unity".
+    #if UNITY_AI
+    // Unity AI (2027-01-01): the staging target is the assistant app.
+    static let brandName = "Unity AI"
+    #else
     static let brandName = "Unity EMR"
+    #endif
 
     /// App Review demo credentials (`EVVReviewDemoEmail` / `EVVReviewDemoPassword`,
     /// from the xcconfig). `nil` when either is unset — the demo login is then off.

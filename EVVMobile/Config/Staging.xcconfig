@@ -1,6 +1,12 @@
 // EVVMobile/Config/Staging.xcconfig — build settings for the STAGING app
 // (target EVVMobileStaging, scheme "EVVMobile Staging", bundle net.fbhi.evvmobile.staging).
 //
+// 2027-01-01 — this target now ships as **Unity AI**: the same bundle id, App Store
+// Connect record, Xcode Cloud "Staging" workflow and "EVV Staging" tester group, but
+// the signed-in experience is the full Unity Assistant chat (dashboard /ai router) instead
+// of the EVV visit home. The UNITY_AI compile flag below is what swaps the experience;
+// the live target (EVVMobile + Live.xcconfig) never sets it and is untouched.
+//
 // Installs SIDE BY SIDE with the live app (different bundle id => its own sandbox,
 // keychain and offline queue — nothing is shared). Talks to the NorthStar STAGING
 // stack (branch `main` of focus-nexus, de-identified data, outbound integrations
@@ -10,36 +16,29 @@
 // $() trick: "https:/$()/host" expands to "https://host".
 
 EVV_ENVIRONMENT_NAME = staging
-// Unity rebrand 2026-12-29: user-facing name only — bundle id, target, scheme unchanged.
-// 2026-12-29 (later): brand lockup is "Unity EMR". "Unity EMR Staging" truncates on the
-// home screen (~12-13 chars fit), so staging is "Unity EMR Stg".
-EVV_DISPLAY_NAME = Unity EMR Stg
+// 2027-01-01: the staging target IS Unity AI (replacement, not a new app record).
+EVV_DISPLAY_NAME = Unity AI
 EVV_API_BASE_URL = https:/$()/d2vx4uq6k3g4bo.cloudfront.net/api
 
-// Google iOS OAuth client for the STAGING bundle — NOT CREATED YET.
-// TODO(Nick): create an "iOS" OAuth client in GCP project 965407510424 with bundle id
-// net.fbhi.evvmobile.staging, then paste its client id below and its reversed form
-// on the next line, e.g.
-//   EVV_GOOGLE_IOS_CLIENT_ID = 965407510424-abc123.apps.googleusercontent.com
-//   EVV_GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.965407510424-abc123
-// and set GOOGLE_IOS_CLIENT_ID to the same client id in the staging server secret
-// (AWS Secrets Manager evv-staging/app-env) — the server checks the token audience.
-// While the placeholder client id is in place, GoogleAuthConfig.isConfigured is false:
-// the Google button reports "not configured" and email/password login is the way in.
-EVV_GOOGLE_IOS_CLIENT_ID = REPLACE_ME.apps.googleusercontent.com
+// Unity AI (2027-01-01): Swift compile flag that turns the staging target into the
+// Unity AI assistant app. Only files under EVVMobile/UnityAI/ plus a few #if UNITY_AI
+// islands in shared files are affected. $(inherited) keeps DEBUG on Debug builds.
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) UNITY_AI
 
-// 🚨 2026-09-28 — CFBundleURLSchemes must be a WELL-FORMED scheme or App Store Connect
-// rejects the upload: staging build 5 was rejected with ITMS-90158 because the
-// placeholder "com.googleusercontent.apps.REPLACE_ME" contains an underscore (URL
-// schemes allow only letters, digits, "+", "-", "."). Info.plist is SHARED by both
-// targets (its CFBundleURLSchemes entry is $(EVV_GOOGLE_REVERSED_CLIENT_ID)), so the
-// staging target cannot simply drop the entry without a second plist — and a second
-// plist would also fall outside ci_scripts/ci_post_clone.sh's CFBundleVersion stamping
-// (the 2026-08-27 build-number-collision failure). Instead staging registers a valid,
-// app-owned scheme that is never used at runtime: nothing links to it, and Google
-// sign-in is inert here anyway (isConfigured == false, no redirect is ever made).
-// When the real staging iOS OAuth client exists, replace BOTH lines with the reversed
-// client id, exactly like Live.xcconfig, and this note goes away.
+// Google sign-in (2027-01-01): staging uses the SAME Google iOS OAuth client as the live
+// app. GoogleAuthService runs a PKCE ASWebAuthenticationSession whose callback is the
+// reversed-client-id custom scheme (GoogleAuthConfig.reversedClientID derives it from
+// this value); Google does not bind that flow to the bundle id, and the staging server
+// secret (AWS Secrets Manager evv-staging/app-env) already carries this client id in
+// GOOGLE_IOS_CLIENT_ID, so the token audience check passes. A dedicated staging client
+// can replace this value later without any code change.
+EVV_GOOGLE_IOS_CLIENT_ID = 965407510424-s6m2p7oue9ta04ebljc4abgfgo363r4n.apps.googleusercontent.com
+
+// CFBundleURLSchemes (shared Info.plist) must be a WELL-FORMED scheme or App Store
+// Connect rejects the upload (ITMS-90158, staging build 5). ASWebAuthenticationSession
+// catches the reversed-client-id callback itself (no Info.plist registration needed), so
+// staging keeps its own inert, app-owned scheme here rather than registering the live
+// app's Google scheme a second time on the same phone.
 EVV_GOOGLE_REVERSED_CLIENT_ID = net.fbhi.evvmobile.staging
 
 // App Review demo login (build 112, Todoist 6hfjGWqR5JMJPwrq — unlisted App Store
@@ -48,5 +47,7 @@ EVV_GOOGLE_REVERSED_CLIENT_ID = net.fbhi.evvmobile.staging
 // syncs, orange "DEMO MODE — Not real data" banner. It never reaches the server, so the
 // password is not a secret — it unlocks fake data and nothing else. Give both to App
 // Review in the "Sign-in required" box. Leave either blank to disable the demo login.
+// (Unity AI hides the email/password form; these stay defined so the shared Info.plist
+// keys keep resolving.)
 EVV_REVIEW_DEMO_EMAIL = appreview@fbhi.net
 EVV_REVIEW_DEMO_PASSWORD = NorthStarReview-2026

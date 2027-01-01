@@ -381,7 +381,10 @@ final class AppState: ObservableObject {
         refreshLateDocumentationFlags()
         // Notifications: ask permission at app start and make sure every
         // incomplete note has its end-of-day + midnight-late reminders queued.
+        // Unity AI (2027-01-01): no notes, no reminders, no permission prompt.
+        #if !UNITY_AI
         NoteReminderCenter.shared.activate()
+        #endif
         // A note reminder names the individual in the banner, so it may ONLY be
         // built from server data. At init() `mode` is still .mock and
         // todayVisits/pastVisits are MockData-seeded, so this loop used to queue
@@ -1595,6 +1598,13 @@ final class AppState: ObservableObject {
             self.isLoggedIn = true
             self.restoreOfflineQueue()
         }
+        #if UNITY_AI
+        // Unity AI (2027-01-01): the assistant app has no visit home, so it never
+        // pulls shifts/history/individuals, never asks for location, and never
+        // registers for EVV push. The session (bearer + staff) above is all it needs;
+        // UnityWebSession mints the dashboard cookie from it on first use.
+        return
+        #endif
         await refreshServerShifts()
         // Build 70 — Today's "needs documentation" card reads previous dates
         // from historyVisits (GET /api/me/visits); /api/me/shifts is

@@ -3,10 +3,33 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject var appState: AppState
 
+    /// Unity AI DEBUG-only: `-unityai-preview` launch argument renders the chat with a
+    /// canned transcript (no network, no sign-in) for UI tests and screenshots.
+    /// Compiled out of Release and of the live target entirely.
+    private var unityPreviewRequested: Bool {
+        #if UNITY_AI && DEBUG
+        return ProcessInfo.processInfo.arguments.contains("-unityai-preview")
+        #else
+        return false
+        #endif
+    }
+
     var body: some View {
         Group {
             if appState.isLoggedIn {
+                // Unity AI (2027-01-01): the staging target (UNITY_AI flag, see
+                // Staging.xcconfig) is the Unity Assistant app — signed-in users land
+                // in the full-screen chat, never the EVV visit home. The live target
+                // does not define the flag and keeps MainTabView.
+                #if UNITY_AI
+                UnityAIRootView()
+                #else
                 MainTabView()
+                #endif
+            } else if unityPreviewRequested {
+                #if UNITY_AI && DEBUG
+                UnityAIRootView()
+                #endif
             } else {
                 LoginView()
             }
