@@ -103,9 +103,60 @@ struct UAMessage: Codable, Identifiable, Equatable {
     let content: String
     let created_at: String?
     let attachments: [UAAttachment]?
+    /// Optional server split (2027-01-01): the user-facing answer and the audit
+    /// tail (Plan / What I did / Sources). Absent on older servers/messages —
+    /// then the client splits `content` on the details marker / legacy headings.
+    let answer: String?
+    let details: String?
+
+    init(id: Int?, role: String, content: String, created_at: String? = nil, attachments: [UAAttachment]? = nil,
+         answer: String? = nil, details: String? = nil) {
+        self.id = id
+        self.role = role
+        self.content = content
+        self.created_at = created_at
+        self.attachments = attachments
+        self.answer = answer
+        self.details = details
+    }
 
     // Messages coming straight off a chat reply carry no id; synthesize a stable one.
     var stableID: String { id.map { "m\($0)" } ?? "m-\(role)-\(content.hashValue)" }
+
+    /// Transcript text: when the server sent `answer`, rebuild "answer + marker +
+    /// details" so the view splits it deterministically; else the raw content.
+    var displayContent: String {
+        if let a = answer, !a.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return UnityAnswerSplit.compose(answer: a, details: details)
+        }
+        return content
+    }
+}
+
+/// Payload of a run's `final` event. `answer`/`details` are optional (newer servers).
+struct UAFinalEvent: Codable, Equatable {
+    let text: String?
+    let answer: String?
+    let details: String?
+    let error: String?
+
+    init(text: String? = nil, answer: String? = nil, details: String? = nil, error: String? = nil) {
+        self.text = text; self.answer = answer; self.details = details; self.error = error
+    }
+
+    init(payload: JSONValue?) {
+        self.init(text: payload?["text"]?.stringValue, answer: payload?["answer"]?.stringValue,
+                  details: payload?["details"]?.stringValue, error: payload?["error"]?.stringValue)
+    }
+
+    /// Text for the transcript (nil when the final event carried no answer).
+    var displayContent: String? {
+        if let a = answer, !a.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return UnityAnswerSplit.compose(answer: a, details: details)
+        }
+        if let t = text, !t.isEmpty { return t }
+        return nil
+    }
 }
 
 struct UAMessagesResponse: Codable {

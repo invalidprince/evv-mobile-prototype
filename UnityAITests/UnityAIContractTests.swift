@@ -225,8 +225,8 @@ final class UnityMarkdownTests: XCTestCase {
         XCTAssertEqual(b.count, 7)
         if case .heading(let t, let l) = b[0] { XCTAssertEqual(t, "Title"); XCTAssertEqual(l, 1) } else { XCTFail() }
         if case .paragraph(let t) = b[1] { XCTAssertEqual(t, "Some **bold** text continues here.") } else { XCTFail() }
-        if case .bullet(let l) = b[2] { XCTAssertEqual(l, ["one", "two"]) } else { XCTFail() }
-        if case .numbered(let l) = b[3] { XCTAssertEqual(l, ["first", "second"]) } else { XCTFail() }
+        if case .bullet(let l) = b[2] { XCTAssertEqual(l.map { $0.text }, ["one", "two"]) } else { XCTFail() }
+        if case .numbered(let l) = b[3] { XCTAssertEqual(l.map { $0.text }, ["first", "second"]) } else { XCTFail() }
         if case .code(let c, let lang) = b[4] { XCTAssertEqual(c, "let x = 1"); XCTAssertEqual(lang, "swift") } else { XCTFail() }
         if case .quote(let q) = b[5] { XCTAssertEqual(q, "quoted") } else { XCTFail() }
         if case .rule = b[6] {} else { XCTFail() }

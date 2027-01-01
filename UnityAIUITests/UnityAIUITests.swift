@@ -37,4 +37,41 @@ final class UnityAIUITests: XCTestCase {
         XCTAssertTrue(app.buttons["unity.send"].exists, "composer present (typing stays enabled while parked)")
         XCTAssertFalse(app.tabBars.firstMatch.exists)
     }
+
+    /// Rendering regression (UnityMarkdownFixtures): the claims table renders as
+    /// native cards (no raw pipes), the Plan/What I did/Sources tail is hidden
+    /// behind a Details chip, and the sheet shows Sources as links.
+    func testFixtureTableAndDetailsDrawer() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-unityai-preview", "-unityai-fixtures"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Unity AI"].waitForExistence(timeout: 15))
+        let transcript = app.scrollViews["unity.transcript"].firstMatch
+        let rawPipe = NSPredicate(format: "label BEGINSWITH '|' OR label CONTAINS '|---'")
+        let title = app.staticTexts["R. Lee"]
+        for _ in 0..<6 where !title.isHittable { (transcript.exists ? transcript : app).swipeDown() }
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "table row card title renders")
+        XCTAssertTrue(app.staticTexts["$698.40"].exists, "table value renders as its own text")
+        XCTAssertEqual(app.staticTexts.matching(rawPipe).count, 0, "no raw pipe-table text")
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'What I did' OR label CONTAINS 'unity:details'")).count, 0,
+                       "details tail hidden from the bubble")
+        Self.saveShot(app, "unity-fixture-table")
+        let chip = app.buttons["unity.details.chip"].firstMatch
+        for _ in 0..<6 where !chip.isHittable { (transcript.exists ? transcript : app).swipeUp() }
+        XCTAssertTrue(chip.waitForExistence(timeout: 5), "Details chip present")
+        chip.tap()
+        XCTAssertTrue(app.staticTexts["How I got this"].waitForExistence(timeout: 5), "details sheet title")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'What I did'")).firstMatch.exists)
+        XCTAssertTrue(app.links["Claims report — Dec 2026"].exists || app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Claims report'")).firstMatch.exists,
+                      "source link renders")
+        Self.saveShot(app, "unity-fixture-details")
+    }
+
+    /// Best-effort screenshot to /tmp on the simulator host (ignored on device).
+    private static func saveShot(_ app: XCUIApplication, _ name: String) {
+        let shot = app.screenshot()
+        let att = XCTAttachment(screenshot: shot); att.name = name; att.lifetime = .keepAlways
+        XCTContext.runActivity(named: name) { $0.add(att) }
+        try? shot.pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/\(name).png"))
+    }
 }

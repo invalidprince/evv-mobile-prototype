@@ -91,6 +91,15 @@ final class UnityAIStore: ObservableObject {
                                  escalated_because: ["touches billed visit"], status: "pending", button_only: false, undo_until: nil, undo_of: nil, result: nil)),
             .ask(id: "q1", question: "Should I also notify M. Smith?", choices: ["Yes", "No"])
         ]
+        if ProcessInfo.processInfo.arguments.contains("-unityai-fixtures") {
+            // Rendering regression fixtures (table + Details drawer, bullets + bold).
+            s.items = [
+                .message(id: "fu1", role: "user", text: "How are December claims looking?"),
+                .message(id: "fa1", role: "assistant", text: UnityMarkdownFixtures.claimsReport),
+                .message(id: "fu2", role: "user", text: "Triage my inbox"),
+                .message(id: "fa2", role: "assistant", text: UnityMarkdownFixtures.emailTriage)
+            ]
+        }
         s.run = UARun(id: 7, conversation_id: 1, status: "waiting_confirmation", plan: nil, error: nil, cancel_requested: nil, usage: nil, step_count: nil, write_count: nil, created_at: nil, finished_at: nil, mine: true)
         s.statusText = s.friendlyStatus("waiting_confirmation")
         return s
@@ -137,7 +146,7 @@ final class UnityAIStore: ObservableObject {
         do {
             let page = try await client.messages(conversationID: c.id)
             if let title = page.conversation?.title { conversation?.title = title }
-            items = page.messages.map { .message(id: $0.stableID, role: $0.role, text: $0.content) }
+            items = page.messages.map { .message(id: $0.stableID, role: $0.role, text: $0.displayContent) }
             clearConnectivityFlags()
             await resumeActiveRunIfAny(conversationID: c.id)
         } catch {
@@ -213,7 +222,7 @@ final class UnityAIStore: ObservableObject {
             // 200: the answer is in the body. Agent fast-path ALSO includes the run
             // and any proposals that were produced within the fast window.
             if let m = body.message {
-                items.append(.message(id: m.stableID, role: m.role, text: m.content))
+                items.append(.message(id: m.stableID, role: m.role, text: m.displayContent))
             }
             if let r = body.run {
                 run = r
@@ -352,9 +361,10 @@ final class UnityAIStore: ObservableObject {
             statusText = "Stopping…"
         case "final":
             partialText = nil
-            if let t = p?["text"]?.stringValue, !t.isEmpty {
+            let fin = UAFinalEvent(payload: p)
+            if let t = fin.displayContent {
                 items.append(.message(id: "f-\(e.seq)", role: "assistant", text: t))
-            } else if let err = p?["error"]?.stringValue, !err.isEmpty {
+            } else if let err = fin.error, !err.isEmpty {
                 items.append(.error(id: "e-\(e.seq)", text: humanRunError(err)))
             }
         default:
@@ -376,7 +386,7 @@ final class UnityAIStore: ObservableObject {
             // Messages persisted server-side may differ from what we streamed;
             // reload quietly so history matches the dashboard.
             if let cid = conversation?.id, let page = try? await client.messages(conversationID: cid) {
-                let persisted = page.messages.map { UAChatItem.message(id: $0.stableID, role: $0.role, text: $0.content) }
+                let persisted = page.messages.map { UAChatItem.message(id: $0.stableID, role: $0.role, text: $0.displayContent) }
                 let extras = items.filter { if case .message = $0 { return false }; return true }
                 items = persisted + extras.filter { if case .ask = $0 { return false }; return true }
                 if let title = page.conversation?.title { conversation?.title = title }

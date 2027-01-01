@@ -140,20 +140,26 @@ struct UnityBannerView: View {
 struct UnityTranscriptView: View {
     @ObservedObject var store: UnityAIStore
     let onChoice: (String) -> Void
+    /// "How I got this" sheet, hoisted out of the lazy cells.
+    @State private var details: UnityDetailsPayload?
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 12) {
+                // Plain VStack (not Lazy): tall rich answers (tables + lists) made
+                // LazyVStack re-measure forever while scrolling (CPU pegged, UI tests
+                // never idle). Markdown parsing is cached, so eager layout stays cheap.
+                VStack(alignment: .leading, spacing: 12) {
                     if store.items.isEmpty && !store.isLoadingHistory && store.partialText == nil {
                         UnityEmptyState()
                     }
                     ForEach(store.items) { item in
-                        UnityItemView(item: item, store: store, onChoice: onChoice)
+                        UnityItemView(item: item, store: store, onChoice: onChoice,
+                                      onDetails: { details = UnityDetailsPayload(text: $0) })
                             .id(item.id)
                     }
                     if let partial = store.partialText, !partial.isEmpty {
-                        UnityBubble(role: "assistant") { UnityMarkdownView(text: partial) }
+                        UnityBubble(role: "assistant") { UnityMarkdownView(text: UnityAnswerSplit.split(partial).answer) }
                             .opacity(0.85)
                             .id("partial")
                     }
@@ -177,6 +183,7 @@ struct UnityTranscriptView: View {
             }
         }
         .accessibilityIdentifier("unity.transcript")
+        .sheet(item: $details) { UnityDetailsSheet(details: $0.text) }
     }
 }
 
@@ -206,15 +213,20 @@ struct UnityItemView: View {
     let item: UAChatItem
     @ObservedObject var store: UnityAIStore
     let onChoice: (String) -> Void
+    var onDetails: ((String) -> Void)? = nil
 
     var body: some View {
         switch item {
         case .message(_, let role, let text):
-            UnityBubble(role: role) {
-                UnityMarkdownView(text: text, foreground: role == "user" ? .white : .primary)
+            if role == "user" {
+                UnityBubble(role: role) {
+                    UnityMarkdownView(text: text, foreground: .white)
+                }
+            } else {
+                UnityAssistantMessageView(text: text, onDetails: onDetails)
             }
         case .partial(_, let text):
-            UnityBubble(role: "assistant") { UnityMarkdownView(text: text) }
+            UnityBubble(role: "assistant") { UnityMarkdownView(text: UnityAnswerSplit.split(text).answer) }
         case .note(_, let kind, let text):
             UnityNoteView(kind: kind, text: text)
         case .proposal(let p):
@@ -540,3 +552,4 @@ enum UnityDates {
         return f.localizedString(for: d, relativeTo: Date())
     }
 }
+
