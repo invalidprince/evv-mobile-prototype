@@ -8,17 +8,27 @@
 // the live target (EVVMobile + Live.xcconfig) never sets it and is untouched.
 //
 // Installs SIDE BY SIDE with the live app (different bundle id => its own sandbox,
-// keychain and offline queue — nothing is shared). Talks to the NorthStar STAGING
-// stack (branch `main` of focus-nexus, de-identified data, outbound integrations
-// stubbed). Built by Xcode Cloud from branch `main` of this repo.
+// keychain and offline queue — nothing is shared). Built by Xcode Cloud from branch
+// `main` of this repo.
+//
+// 2027-01-01 (build 135, Nick): Unity AI talks to the LIVE NorthStar stack, not staging.
+// Build 40 pointed at staging, where every AI surface is stubbed server-side (STAGING=1
+// fetch guard), so the assistant only ever answered "[STAGING] AI disabled — … no request
+// was sent to the model" — Google sign-in, the /api/web-session/handoff exchange and /ai
+// all worked; the reply was the stub. Same bundle id / App Store Connect record / Xcode
+// Cloud "Staging" workflow / "EVV Staging" tester group; only the backend (and therefore
+// the Google OAuth audience check, which live's GOOGLE_IOS_CLIENT_ID already carries)
+// changed. EVV_ENVIRONMENT_NAME is "live" too so the orange "STAGING · host" badges
+// (LoginView, Unity toolbar, More) don't show — this is not a staging experience any more.
 //
 // NOTE: in xcconfig files "//" starts a comment, so URLs are written with the
 // $() trick: "https:/$()/host" expands to "https://host".
 
-EVV_ENVIRONMENT_NAME = staging
+EVV_ENVIRONMENT_NAME = live
 // 2027-01-01: the staging target IS Unity AI (replacement, not a new app record).
 EVV_DISPLAY_NAME = Unity AI
-EVV_API_BASE_URL = https:/$()/d2vx4uq6k3g4bo.cloudfront.net/api
+// LIVE backend (build 135+). Staging was https://d2vx4uq6k3g4bo.cloudfront.net/api (build 40).
+EVV_API_BASE_URL = https:/$()/d2hmfpgqkgeyu.cloudfront.net/api
 
 // Unity AI (2027-01-01): Swift compile flag that turns the staging target into the
 // Unity AI assistant app. Only files under EVVMobile/UnityAI/ plus a few #if UNITY_AI
@@ -28,10 +38,9 @@ SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) UNITY_AI
 // Google sign-in (2027-01-01): staging uses the SAME Google iOS OAuth client as the live
 // app. GoogleAuthService runs a PKCE ASWebAuthenticationSession whose callback is the
 // reversed-client-id custom scheme (GoogleAuthConfig.reversedClientID derives it from
-// this value); Google does not bind that flow to the bundle id, and the staging server
-// secret (AWS Secrets Manager evv-staging/app-env) already carries this client id in
-// GOOGLE_IOS_CLIENT_ID, so the token audience check passes. A dedicated staging client
-// can replace this value later without any code change.
+// this value); Google does not bind that flow to the bundle id, and the LIVE server's
+// GOOGLE_IOS_CLIENT_ID is this exact client, so the token audience check passes (verified
+// on-device 2027-01-01: build 40 signed in fine via the same client against staging).
 EVV_GOOGLE_IOS_CLIENT_ID = 965407510424-s6m2p7oue9ta04ebljc4abgfgo363r4n.apps.googleusercontent.com
 
 // CFBundleURLSchemes (shared Info.plist) must be a WELL-FORMED scheme or App Store
