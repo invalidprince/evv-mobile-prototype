@@ -1,5 +1,8 @@
 import Foundation
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 // Unity AI (2027-01-01) — the chat state machine. Mirrors the dashboard bubble
 // (public/js/ai-assistant.js): send → 200 answer or 202 run → poll run events until
@@ -56,11 +59,25 @@ final class UnityAIStore: ObservableObject {
     private(set) var pollTask: Task<Void, Never>?
     private var lastSeq = 0
     private var seenProposalIDs: Set<Int> = []
-    private let client: UnityAIClient
+    private let client: UnityAITransport
     private let defaults: UserDefaults
     private let scopeKey: String
 
-    init(client: UnityAIClient = UnityAIClient(), defaults: UserDefaults = .standard, scope: String = "") {
+    // Build 138 — app lifecycle. iOS suspends the process (and kills its sockets)
+    // when the user switches apps; that is NOT "offline". Live run 21 (2027-01-01
+    // 16:00): POST /ai/chat was accepted and the run went to waiting_input
+    // server-side, but the client saw the dropped socket, removed the bubble and
+    // showed "You appear to be offline". Rules now:
+    //   • the server owns the run; backgrounding never cancels/fails it
+    //   • polling pauses while inactive (no banner), resumes the SAME run on return
+    //   • a transport failure on send is reconciled against GET /ai/runs before
+    //     it is ever called a failure — never a duplicate submission
+    private(set) var appActive = true
+    private(set) var pausedRunID: Int?
+    /// A send whose socket died while the app was inactive; settled on foreground.
+    private(set) var pendingSend: (text: String, conversationID: Int?)?
+
+    init(client: UnityAITransport = UnityAIClient(), defaults: UserDefaults = .standard, scope: String = "") {
         self.client = client
         self.defaults = defaults
         self.scopeKey = "unityai.\(scope.isEmpty ? "default" : scope)"
@@ -211,8 +228,11 @@ final class UnityAIStore: ObservableObject {
         items.append(.message(id: "u-\(UUID().uuidString)", role: "user", text: text))
         isBusy = true
         statusText = "Thinking…"
+        let convAtSend = conversation?.id
+        let bg = beginBackgroundWork("unity.send")
+        defer { endBackgroundWork(bg) }
         do {
-            let (status, body) = try await client.sendChat(conversationID: conversation?.id, message: text)
+            let (status, body) = try await client.sendChat(conversationID: convAtSend, message: text)
             clearConnectivityFlags()
             if let cid = body.conversation_id, conversation?.id != cid {
                 conversation = UAConversation(id: cid, title: body.title, created_at: nil, updated_at: nil)
@@ -246,23 +266,158 @@ final class UnityAIStore: ObservableObject {
             }
             finishIdle()
         } catch {
-            items.removeAll { if case .message(_, let role, let t) = $0 { return role == "user" && t == text && $0.id.hasPrefix("u-") } ; return false }
             if case UnityWebSessionError.http(409, let body, _) = error, let rid = body?.run_id {
                 // The server says a run is still active — attach to it instead of failing.
-                items.append(.message(id: "u-\(UUID().uuidString)", role: "user", text: text))
                 if let r = try? await client.run(rid) { await startRun(r) } else { finishIdle() }
                 return
             }
-            finishIdle()
-            handle(error, context: "sending your message")
-            items.append(.error(id: "e-\(UUID().uuidString)", text: banner ?? "Couldn't send that."))
+            if case UnityWebSessionError.offline = error {
+                // The socket died mid-request (typical when the app is backgrounded).
+                // The server may well have accepted the message — look before failing.
+                switch await reconcileSend(text: text, conversationID: convAtSend) {
+                case .found:
+                    return
+                case .unreachable where !appActive:
+                    // Expected suspension, not an outage: keep the bubble, settle on foreground.
+                    pendingSend = (text, convAtSend)
+                    statusText = "Waiting to reconnect…"
+                    return
+                case .unreachable, .notFound:
+                    break
+                }
+            }
+            failSend(text: text, error: error)
         }
+    }
+
+    /// Honest failure: the message is not on the server. Remove the optimistic
+    /// bubble and offer Retry (which reconciles again before re-sending).
+    private func failSend(text: String, error: Error) {
+        removeOptimisticBubble(text)
+        finishIdle()
+        handle(error, context: "sending your message")
+        items.append(.error(id: "e-\(UUID().uuidString)", text: banner ?? "Couldn't send that."))
+    }
+
+    private func removeOptimisticBubble(_ text: String) {
+        items.removeAll { if case .message(_, let role, let t) = $0 { return role == "user" && t == text && $0.id.hasPrefix("u-") } ; return false }
+    }
+
+    enum ReconcileResult { case found, notFound, unreachable }
+
+    /// Did the server accept `text` even though our request failed? Checks the
+    /// run list for a recent run in this conversation (or, for a brand-new chat,
+    /// in a conversation we did not know about) whose persisted last user message
+    /// is exactly this text. Found → adopt that run (resume or show its result)
+    /// instead of re-sending. This is what makes Retry safe from duplicates.
+    func reconcileSend(text: String, conversationID: Int?) async -> ReconcileResult {
+        guard let runs = try? await client.runs() else { return .unreachable }
+        let known = Set(conversations.map { $0.id })
+        let candidates = runs
+            .filter { r in
+                guard let cid = r.conversation_id else { return false }
+                if let want = conversationID { return cid == want }
+                return !known.contains(cid)
+            }
+            .filter { Self.isRecent($0.created_at, within: 15 * 60) }
+            .sorted { $0.id > $1.id }
+        for r in candidates.prefix(3) {
+            guard let cid = r.conversation_id, let page = try? await client.messages(conversationID: cid) else { continue }
+            guard let lastUser = page.messages.last(where: { $0.role == "user" }),
+                  lastUser.content.trimmingCharacters(in: .whitespacesAndNewlines) == text else { continue }
+            if conversation?.id != cid {
+                conversation = UAConversation(id: cid, title: page.conversation?.title, created_at: nil, updated_at: nil)
+                defaults.set(cid, forKey: lastConversationKey)
+                await refreshConversations()
+            } else if let title = page.conversation?.title { conversation?.title = title }
+            let persisted = page.messages.map { UAChatItem.message(id: $0.stableID, role: $0.role, text: $0.displayContent) }
+            let extras = items.filter { if case .message = $0 { return false }; if case .error = $0 { return false }; return true }
+            items = persisted + extras
+            clearConnectivityFlags()
+            banner = nil
+            if r.pollingShouldStop { run = r; lastSeq = 0; await finishRun(r) } else { await startRun(r) }
+            return .found
+        }
+        return .notFound
+    }
+
+    static func isRecent(_ iso: String?, within seconds: TimeInterval, now: Date = Date()) -> Bool {
+        guard let iso = iso else { return true } // cannot tell — the message-text check decides
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let d = f.date(from: iso) ?? { f.formatOptions = [.withInternetDateTime]; return f.date(from: iso) }()
+        guard let date = d else { return true }
+        return now.timeIntervalSince(date) < seconds
     }
 
     func retryLast() async {
         guard let m = lastUserMessage else { return }
         items.removeAll { if case .error = $0 { return true }; return false }
+        // The failed attempt may have landed after all (socket died after the
+        // server read the body). Attach to it rather than sending twice.
+        if await reconcileSend(text: m, conversationID: conversation?.id) == .found { return }
         await send(m)
+    }
+
+    // MARK: App lifecycle (scenePhase)
+
+    /// Called from the root view's scenePhase. Background: pause polling, keep the
+    /// run. Foreground: settle any in-flight send, then resume the same run.
+    func scenePhaseChanged(active: Bool) {
+        if isPreview { return }
+        let was = appActive
+        appActive = active
+        if !active {
+            if let r = run, !r.isTerminal, pollTask != nil {
+                pausedRunID = r.id
+                stopPolling()
+            }
+            return
+        }
+        if was { return }
+        Task { [weak self] in await self?.resumeAfterForeground() }
+    }
+
+    func resumeAfterForeground() async {
+        if let p = pendingSend {
+            pendingSend = nil
+            switch await reconcileSend(text: p.text, conversationID: p.conversationID) {
+            case .found: return
+            case .notFound:
+                failSend(text: p.text, error: UnityWebSessionError.handoffFailed("That message didn't reach Unity."))
+                banner = "That message didn't reach Unity. Tap Retry to send it again."
+                return
+            case .unreachable:
+                failSend(text: p.text, error: UnityWebSessionError.offline(URLError(.notConnectedToInternet)))
+                return
+            }
+        }
+        if let id = pausedRunID {
+            pausedRunID = nil
+            if run?.id == id, pollTask == nil {
+                isBusy = true
+                pollTask = Task { [weak self] in await self?.pollLoop(runID: id) }
+            }
+        }
+    }
+
+    private func beginBackgroundWork(_ name: String) -> Any? {
+        #if canImport(UIKit) && !os(watchOS)
+        if isPreview { return nil }
+        var id = UIBackgroundTaskIdentifier.invalid
+        id = UIApplication.shared.beginBackgroundTask(withName: name) {
+            UIApplication.shared.endBackgroundTask(id)
+        }
+        return id == .invalid ? nil : id
+        #else
+        return nil
+        #endif
+    }
+
+    private func endBackgroundWork(_ token: Any?) {
+        #if canImport(UIKit) && !os(watchOS)
+        if let id = token as? UIBackgroundTaskIdentifier { UIApplication.shared.endBackgroundTask(id) }
+        #endif
     }
 
     func stop() async {
@@ -317,6 +472,12 @@ final class UnityAIStore: ObservableObject {
                                 cancel_requested: nil, usage: nil, step_count: nil, write_count: nil,
                                 created_at: nil, finished_at: nil, mine: nil)
                     await finishRun(run!)
+                    return
+                }
+                if !appActive {
+                    // Suspended, not offline: park the loop; foreground resumes it.
+                    pausedRunID = runID
+                    pollTask = nil
                     return
                 }
                 handle(error, context: "following Unity's progress", quiet: true)

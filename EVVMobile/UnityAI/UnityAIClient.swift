@@ -4,7 +4,39 @@ import Foundation
 // and response shapes are copied from public/js/ai-assistant.js (the web bubble) so
 // the phone is a faithful second client of the same agent, not a parallel API.
 
-struct UnityAIClient {
+/// Build 138: the surface UnityAIStore needs, as a protocol so the lifecycle
+/// state machine (background / foreground / transport loss) is unit-testable
+/// with a fake transport. UnityAIClient is the only production conformer.
+protocol UnityAITransport {
+    func listConversations() async throws -> [UAConversation]
+    func createConversation() async throws -> UAConversation
+    func messages(conversationID: Int) async throws -> UAMessagesResponse
+    func deleteConversation(_ id: Int) async throws
+    func sendChat(conversationID: Int?, message: String) async throws -> (status: Int, body: UAChatResponse)
+    func run(_ id: Int) async throws -> UARun
+    func runs() async throws -> [UARun]
+    func events(runID: Int, after: Int, limit: Int) async throws -> UARunEventsResponse
+    func cancel(runID: Int) async throws -> UACancelResponse
+    func proposals(runID: Int) async throws -> UAProposalsForRunResponse
+    func fetchProposal(_ id: Int) async throws -> UAProposalFetchResponse
+    func confirm(proposalID: Int, nonce: String) async throws -> UAProposalActionResponse
+    func reject(proposalID: Int) async throws -> UAProposalActionResponse
+    func undo(proposalID: Int) async throws -> UAProposalActionResponse
+    func prefs() async throws -> UAPrefs
+    func updatePrefs(_ patch: UnityAIClient.PrefsPatch) async throws -> UAPrefs
+    func refreshStyle() async throws -> UAPrefs
+    func sendTestPush() async throws -> UAPushTestResponse
+    func followups() async throws -> [UAFollowup]
+    func cancelFollowup(_ id: Int) async throws
+}
+
+extension UnityAITransport {
+    func events(runID: Int, after: Int) async throws -> UARunEventsResponse {
+        try await events(runID: runID, after: after, limit: 200)
+    }
+}
+
+struct UnityAIClient: UnityAITransport {
     let session: UnityWebSession
 
     init(session: UnityWebSession = .shared) { self.session = session }
