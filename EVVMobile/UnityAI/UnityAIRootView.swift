@@ -25,7 +25,9 @@ struct UnityAIRootView: View {
     @State private var draft = ""
     @State private var showConversations = false
     @State private var showSignOutConfirm = false
+    @State private var showSettings = false
     @State private var booted = false
+    @ObservedObject private var notifications = UnityNotificationCenter.shared
     @FocusState private var inputFocused: Bool
 
     var body: some View {
@@ -51,8 +53,6 @@ struct UnityAIRootView: View {
                         Text("Unity AI").font(.headline)
                         if let t = store.conversation?.title, !t.isEmpty {
                             Text(t).font(.caption2).foregroundColor(.secondary).lineLimit(1)
-                        } else if AppEnvironment.isStaging {
-                            Text("STAGING · \(AppEnvironment.apiHost)").font(.caption2).foregroundColor(.orange)
                         }
                     }
                     .accessibilityIdentifier("unity.title")
@@ -68,6 +68,7 @@ struct UnityAIRootView: View {
                         Button { Task { await store.refreshConversations(); if let c = store.conversation { await store.open(c) } } } label: {
                             Label("Reload", systemImage: "arrow.clockwise")
                         }
+                        Button { showSettings = true } label: { Label("Notifications & Mail", systemImage: "bell.badge") }
                         Divider()
                         Text(appState.currentStaff.name)
                         Text(AppEnvironment.versionLabel)
@@ -79,12 +80,19 @@ struct UnityAIRootView: View {
             .sheet(isPresented: $showConversations) {
                 UnityConversationsSheet(store: store)
             }
+            .sheet(isPresented: $showSettings) {
+                UnitySettingsView(store: store)
+            }
+            .onChange(of: notifications.pendingDeepLink) { _ in Task { await consumeDeepLink() } }
             .alert("Sign out of Unity AI?", isPresented: $showSignOutConfirm) {
                 Button("Cancel", role: .cancel) {}
                 Button("Sign out", role: .destructive) {
                     store.stopPolling()
-                    Task { await UnityWebSession.shared.reset() }
-                    appState.signOut()
+                    Task {
+                        await PushRegistration.shared.unregisterUnityDevice()
+                        await UnityWebSession.shared.reset()
+                        appState.signOut()
+                    }
                 }
             } message: {
                 Text("Your conversations stay on the server; you can sign back in with Google any time.")
@@ -92,10 +100,27 @@ struct UnityAIRootView: View {
             .task {
                 guard !booted else { return }
                 booted = true
+                UnityNotificationCenter.shared.install()
+                UnityNotificationCenter.shared.requestAuthorizationAndRegister()
                 await store.boot()
+                // Cold start from a tapped push: the link was parked before boot.
+                await consumeDeepLink()
             }
         }
         .navigationViewStyle(.stack)
+    }
+
+    /// Push tap → exact conversation (run pushes carry conversationId too).
+    private func consumeDeepLink() async {
+        guard booted, let link = notifications.pendingDeepLink else { return }
+        notifications.pendingDeepLink = nil
+        showConversations = false
+        showSettings = false
+        if let cid = link.conversationID {
+            await store.openConversation(id: cid)
+        } else if let rid = link.runID, let r = try? await UnityAIClient().run(rid), let cid = r.conversation_id {
+            await store.openConversation(id: cid)
+        }
     }
 
     private func sendDraft() {

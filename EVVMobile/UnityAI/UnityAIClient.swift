@@ -104,3 +104,114 @@ struct UnityAIClient {
 }
 
 struct UAOkResponse: Codable { let ok: Bool? }
+
+// MARK: - Notifications & mailbox watches (build 46, 2027-01-01)
+//
+// Server: evv-poc v0.4.901 unity-watches.js, routes under /ai/me/* on the same
+// dashboard session. Every call is self-scoped to the signed-in Unity user.
+
+struct UAPrefs: Codable, Equatable {
+    var completion_push: Bool
+    var inbox_watch: Bool
+    var inbox_interval_min: Int
+    var quiet_start_hour: Int?
+    var quiet_end_hour: Int?
+    var followup_watch: Bool
+    var followup_hours: Int
+    var style_learning: Bool
+    var style_updated_at: String?
+    var style_sample_count: Int?
+    var style_summary: [String]?
+    var inbox_checked_at: String?
+    var devices: Int?
+    var push_configured: Bool?
+
+    static let placeholder = UAPrefs(completion_push: true, inbox_watch: false, inbox_interval_min: 15, quiet_start_hour: nil,
+                                     quiet_end_hour: nil, followup_watch: false, followup_hours: 48, style_learning: false,
+                                     style_updated_at: nil, style_sample_count: 0, style_summary: [], inbox_checked_at: nil,
+                                     devices: 0, push_configured: false)
+}
+
+struct UAFollowup: Codable, Identifiable, Equatable {
+    let id: Int
+    let recipient_email: String
+    let recipient_name: String?
+    let subject: String
+    let status: String
+    let due_at: String?
+    let sent_at: String?
+    let replied_at: String?
+    let conversation_id: Int?
+}
+
+struct UAFollowupsResponse: Codable { let followups: [UAFollowup] }
+struct UAPushTestResponse: Codable { let status: String?; let sent: Int?; let devices: Int? }
+
+extension UnityAIClient {
+    /// Flat JSON patch; only the keys present are changed server-side.
+    struct PrefsPatch: Encodable {
+        var completion_push: Bool?
+        var inbox_watch: Bool?
+        var inbox_interval_min: Int?
+        var quiet_start_hour: Int??
+        var quiet_end_hour: Int??
+        var followup_watch: Bool?
+        var followup_hours: Int?
+        var style_learning: Bool?
+
+        enum CodingKeys: String, CodingKey { case completion_push, inbox_watch, inbox_interval_min, quiet_start_hour, quiet_end_hour, followup_watch, followup_hours, style_learning }
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            if let v = completion_push { try c.encode(v, forKey: .completion_push) }
+            if let v = inbox_watch { try c.encode(v, forKey: .inbox_watch) }
+            if let v = inbox_interval_min { try c.encode(v, forKey: .inbox_interval_min) }
+            if let v = quiet_start_hour { try c.encode(v, forKey: .quiet_start_hour) }   // Int?? → encodes null when inner nil
+            if let v = quiet_end_hour { try c.encode(v, forKey: .quiet_end_hour) }
+            if let v = followup_watch { try c.encode(v, forKey: .followup_watch) }
+            if let v = followup_hours { try c.encode(v, forKey: .followup_hours) }
+            if let v = style_learning { try c.encode(v, forKey: .style_learning) }
+        }
+    }
+
+    func prefs() async throws -> UAPrefs {
+        let r = try await session.request("GET", "/ai/me/unity-prefs")
+        return try session.decode(UAPrefs.self, from: r)
+    }
+
+    func updatePrefs(_ patch: PrefsPatch) async throws -> UAPrefs {
+        let r = try await session.request("PUT", "/ai/me/unity-prefs", body: patch)
+        return try session.decode(UAPrefs.self, from: r)
+    }
+
+    func refreshStyle() async throws -> UAPrefs {
+        let r = try await session.request("POST", "/ai/me/unity-prefs/style/refresh", body: [String: String]())
+        return try session.decode(UAPrefs.self, from: r)
+    }
+
+    func registerPushToken(_ token: String, environment: String, bundleId: String) async throws {
+        let r = try await session.request("POST", "/ai/me/push-token",
+                                          body: ["token": token, "environment": environment, "bundleId": bundleId])
+        _ = try session.decode(UAOkResponse.self, from: r)
+    }
+
+    func removePushToken(_ token: String) async throws {
+        let r = try await session.request("POST", "/ai/me/push-token/remove", body: ["token": token], retrying: false)
+        _ = try session.decode(UAOkResponse.self, from: r)
+    }
+
+    func sendTestPush() async throws -> UAPushTestResponse {
+        let r = try await session.request("POST", "/ai/me/push-test", body: [String: String]())
+        return try session.decode(UAPushTestResponse.self, from: r)
+    }
+
+    func followups() async throws -> [UAFollowup] {
+        let r = try await session.request("GET", "/ai/me/followups")
+        return try session.decode(UAFollowupsResponse.self, from: r).followups
+    }
+
+    func cancelFollowup(_ id: Int) async throws {
+        let r = try await session.request("POST", "/ai/me/followups/\(id)/cancel", body: [String: String]())
+        _ = try session.decode(UAOkResponse.self, from: r)
+    }
+}
+

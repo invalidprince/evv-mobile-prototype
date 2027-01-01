@@ -21,6 +21,16 @@ import UserNotifications
 // UNUserNotificationCenter delegate already shows banners in the foreground).
 
 final class PushAppDelegate: NSObject, UIApplicationDelegate {
+    #if UNITY_AI
+    /// Unity AI (build 46): install the notification delegate before launch
+    /// finishes so a tapped push on a cold start is delivered as a deep link.
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UnityNotificationCenter.shared.install()
+        return true
+    }
+    #endif
+
     func application(_ application: UIApplication,
                      didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
@@ -84,9 +94,27 @@ final class PushRegistration {
     func didSignOut(bearer: String?) {
         signedIn = false
         uploadedFor = nil
+        #if UNITY_AI
+        // Unity AI: UnityAIRootView awaits unregisterUnityDevice() BEFORE the
+        // web session is reset, so nothing to do with the staff bearer here.
+        _ = bearer
+        #else
         guard let token = deviceToken, let bearer = bearer, !bearer.isEmpty else { return }
         Task { await APIClient.shared.removePushToken(token, bearer: bearer) }
+        #endif
     }
+
+    #if UNITY_AI
+    /// Sign-out (Unity AI): drop this device from the user's push list while
+    /// the dashboard session is still valid. Best effort, bounded by the
+    /// request timeout; the server also re-homes a token on the next register.
+    func unregisterUnityDevice() async {
+        guard let token = deviceToken else { return }
+        signedIn = false
+        uploadedFor = nil
+        try? await UnityAIClient().removePushToken(token)
+    }
+    #endif
 
     private func uploadIfReady() {
         guard signedIn, let token = deviceToken, uploadedFor != token else { return }
@@ -94,7 +122,16 @@ final class PushRegistration {
         let bundle = Bundle.main.bundleIdentifier ?? ""
         Task {
             do {
+                #if UNITY_AI
+                // Unity AI (build 46): the assistant's pushes are keyed by the
+                // Unity (Google SSO) user on the dashboard session, not the
+                // staff id — register with /ai/me/push-token. TestFlight builds
+                // report "production" (Release) even though the app record is
+                // the staging one; the server picks the APNs host from this.
+                try await UnityAIClient().registerPushToken(token, environment: Self.apnsEnvironment, bundleId: bundle)
+                #else
                 try await APIClient.shared.registerPushToken(token, environment: Self.apnsEnvironment, bundleId: bundle)
+                #endif
             } catch {
                 await MainActor.run { if self.uploadedFor == token { self.uploadedFor = nil } }
                 DiagnosticLogger.shared.logAPI("Push token upload failed: \(error.localizedDescription)")

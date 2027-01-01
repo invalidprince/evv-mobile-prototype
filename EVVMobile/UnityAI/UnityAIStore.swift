@@ -135,9 +135,18 @@ final class UnityAIStore: ObservableObject {
         } catch { handle(error, context: "refreshing conversations") }
     }
 
+    /// Deep link from a tapped push (build 46): open by id even if the list
+    /// hasn't loaded yet (cold start); the real title comes back with messages.
+    func openConversation(id: Int) async {
+        if let known = conversations.first(where: { $0.id == id }) { await open(known); return }
+        await open(UAConversation(id: id, title: nil, created_at: nil, updated_at: nil))
+        await refreshConversations()
+    }
+
     func open(_ c: UAConversation) async {
         stopPolling()
         conversation = c
+        UnityNotificationCenter.shared.visibleConversationID = c.id
         defaults.set(c.id, forKey: lastConversationKey)
         items = []
         plan = []
