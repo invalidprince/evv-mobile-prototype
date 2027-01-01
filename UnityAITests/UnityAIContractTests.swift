@@ -182,11 +182,13 @@ final class UnityAIContractTests: XCTestCase {
 
 final class UnityAIEnvironmentTests: XCTestCase {
     func testStagingTargetIsUnityAI() {
-        XCTAssertTrue(AppEnvironment.isStaging)
+        // Build 135+: the Unity AI target talks to LIVE and shows no STAGING badges.
+        XCTAssertFalse(AppEnvironment.isStaging)
+        XCTAssertEqual(AppEnvironment.name, "live")
         XCTAssertEqual(AppEnvironment.brandName, "Unity AI")
         XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String, "Unity AI")
         XCTAssertEqual(Bundle.main.bundleIdentifier, "net.fbhi.evvmobile.staging")
-        XCTAssertEqual(AppEnvironment.apiHost, "d2vx4uq6k3g4bo.cloudfront.net")
+        XCTAssertEqual(AppEnvironment.apiHost, "d2hmfpgqkgeyu.cloudfront.net")
     }
 
     func testGoogleSignInIsConfiguredWithRealClient() {
@@ -197,8 +199,8 @@ final class UnityAIEnvironmentTests: XCTestCase {
     }
 
     func testPortalBaseStripsApiSuffix() {
-        XCTAssertEqual(APIClient.shared.portalBaseURL, "https://d2vx4uq6k3g4bo.cloudfront.net")
-        XCTAssertEqual(UnityWebSession.shared.portalURL.host, "d2vx4uq6k3g4bo.cloudfront.net")
+        XCTAssertEqual(APIClient.shared.portalBaseURL, "https://d2hmfpgqkgeyu.cloudfront.net")
+        XCTAssertEqual(UnityWebSession.shared.portalURL.host, "d2hmfpgqkgeyu.cloudfront.net")
     }
 }
 
