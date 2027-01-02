@@ -341,3 +341,118 @@ struct UAErrorBody: Codable {
     let status: String?
     let retry_after: Int?
 }
+
+
+// MARK: - Briefing on app open (build 139, 2027-01-02)
+//
+// Server (unity-reply-briefing lane): GET /ai/me/briefing →
+//   { "empty": true }   or
+//   { "conversationId", "messageId", "text", "options":[{id,label}], "calendarStatus" }
+// POST /ai/me/briefing/option {optionId} → a normal proposal card (decoded
+// tolerantly: { proposal } / { proposals } / run ids), confirmed through the
+// existing UnityProposalCard flow. Every field is optional so a server that
+// hasn't shipped the route yet (404) or adds keys never breaks the phone.
+
+struct UABriefingOption: Codable, Equatable, Identifiable, Hashable {
+    let id: String
+    let label: String
+
+    init(id: String, label: String) { self.id = id; self.label = label }
+
+    enum CodingKeys: String, CodingKey { case id, label }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        // ids may arrive as strings or numbers
+        if let s = try? c.decode(String.self, forKey: .id) { id = s }
+        else if let n = try? c.decode(Int.self, forKey: .id) { id = String(n) }
+        else { id = "" }
+        label = (try? c.decode(String.self, forKey: .label)) ?? id
+    }
+}
+
+struct UABriefing: Codable, Equatable {
+    let empty: Bool?
+    let conversationId: Int?
+    let messageId: Int?
+    let text: String?
+    let options: [UABriefingOption]?
+    let calendarStatus: String?
+
+    init(empty: Bool? = nil, conversationId: Int? = nil, messageId: Int? = nil, text: String? = nil,
+         options: [UABriefingOption]? = nil, calendarStatus: String? = nil) {
+        self.empty = empty; self.conversationId = conversationId; self.messageId = messageId
+        self.text = text; self.options = options; self.calendarStatus = calendarStatus
+    }
+
+    enum CodingKeys: String, CodingKey { case empty, conversationId, messageId, text, options, calendarStatus }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        empty = try? c.decode(Bool.self, forKey: .empty)
+        conversationId = UABriefing.flexInt(c, .conversationId)
+        messageId = UABriefing.flexInt(c, .messageId)
+        text = try? c.decode(String.self, forKey: .text)
+        options = try? c.decode([UABriefingOption].self, forKey: .options)
+        // calendarStatus is a free-form status; accept a string or ignore objects
+        calendarStatus = try? c.decode(String.self, forKey: .calendarStatus)
+    }
+
+    private static func flexInt(_ c: KeyedDecodingContainer<CodingKeys>, _ k: CodingKeys) -> Int? {
+        if let i = try? c.decode(Int.self, forKey: k) { return i }
+        if let s = try? c.decode(String.self, forKey: k) { return Int(s) }
+        return nil
+    }
+
+    /// Nothing to show: explicit {empty:true}, or no conversation to open.
+    var isEmpty: Bool { empty == true || conversationId == nil }
+}
+
+struct UABriefingOptionResponse: Codable {
+    let ok: Bool?
+    let proposal: UAProposal?
+    let proposals: [UAProposal]?
+    let run_id: Int?
+    let run: UARun?
+    let conversation_id: Int?
+    let message: UAMessage?
+
+    var allProposals: [UAProposal] { (proposal.map { [$0] } ?? []) + (proposals ?? []) }
+}
+
+// MARK: - Tasks tab (build 139): agent schedules (GET /ai/schedules)
+//
+// Shape = agent-schedules.js publicSchedule(). Only the fields the Tasks list
+// renders are decoded; everything is optional except id.
+
+struct UASchedule: Codable, Equatable, Identifiable {
+    let id: Int
+    let title: String?
+    let prompt: String?
+    let cadence: JSONValue?
+    let cadence_text: String?
+    let timezone: String?
+    let status: String?
+    let running: Bool?
+    let next_run_text: String?
+    let last_status: String?
+    let last_error: String?
+
+    init(id: Int, title: String? = nil, prompt: String? = nil, cadence: JSONValue? = nil, cadence_text: String? = nil,
+         timezone: String? = nil, status: String? = nil, running: Bool? = nil, next_run_text: String? = nil,
+         last_status: String? = nil, last_error: String? = nil) {
+        self.id = id; self.title = title; self.prompt = prompt; self.cadence = cadence; self.cadence_text = cadence_text
+        self.timezone = timezone; self.status = status; self.running = running; self.next_run_text = next_run_text
+        self.last_status = last_status; self.last_error = last_error
+    }
+
+    /// cadence.kind ("hourly" | "daily" | "weekdays" | "weekly" | "monthly" today).
+    var cadenceKind: String? {
+        if case .object(let o)? = cadence, case .string(let k)? = o["kind"] { return k }
+        return nil
+    }
+
+    /// Every kind the server supports today repeats. A one-time kind (if the
+    /// server ever adds one) lands in "Scheduled" instead of "Recurring".
+    var isOneTime: Bool { ["once", "one_time", "onetime", "at"].contains(cadenceKind ?? "") }
+}
+
+struct UASchedulesResponse: Codable { let schedules: [UASchedule] }

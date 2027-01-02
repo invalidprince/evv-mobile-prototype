@@ -9,27 +9,86 @@ import SwiftUI
 struct UnityAIRootView: View {
     @EnvironmentObject var appState: AppState
     @StateObject private var store: UnityAIStore
+    // Build 139: 3-tab container (Chats · Unity · Tasks) + briefing coordinator.
+    @StateObject private var home: UnityHomeModel
+    @StateObject private var tasks: UnityTasksViewModel
 
     init() {
         // TextEditor keeps an opaque UITextView background on iOS 15; clear it so the
         // composer placeholder and rounded card show through.
         UITextView.appearance().backgroundColor = .clear
+        var s = UnityAIStore(scope: "")
+        var t = UnityTasksViewModel(client: UnityAIClient())
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-unityai-preview") {
-            _store = StateObject(wrappedValue: UnityAIStore.preview())
-            return
+            s = UnityAIStore.preview()
+            t = UnityTasksViewModel.preview()
         }
         #endif
-        _store = StateObject(wrappedValue: UnityAIStore(scope: ""))
+        _store = StateObject(wrappedValue: s)
+        _home = StateObject(wrappedValue: UnityHomeModel(store: s))
+        _tasks = StateObject(wrappedValue: t)
     }
-    @State private var draft = ""
-    @State private var showConversations = false
-    @State private var showSignOutConfirm = false
-    @State private var showSettings = false
     @State private var booted = false
     @ObservedObject private var notifications = UnityNotificationCenter.shared
-    @FocusState private var inputFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        TabView(selection: $home.selection) {
+            UnityChatsTab(home: home, store: store)
+                .tabItem { UnityTabLabel(tab: .chats) }
+                .tag(UnityTab.chats)
+            UnityChatView(store: store, home: home)
+                .tabItem { UnityTabLabel(tab: .unity) }
+                .tag(UnityTab.unity)
+            UnityTasksView(model: tasks)
+                .tabItem { UnityTabLabel(tab: .tasks) }
+                .tag(UnityTab.tasks)
+        }
+        .onChange(of: notifications.pendingDeepLink) { _ in Task { await consumeDeepLink() } }
+        // Build 138: pause polling in the background, resume the SAME run on return (never an offline banner for suspension).
+        // Build 139: after that, a debounced briefing check (non-blocking, silent on failure).
+        .onChange(of: scenePhase) { phase in
+            let active = phase == .active
+            store.scenePhaseChanged(active: active)
+            if active && booted { Task { await home.checkBriefing(reason: "foreground") } }
+        }
+        .task {
+            guard !booted else { return }
+            booted = true
+            UnityNotificationCenter.shared.install()
+            UnityNotificationCenter.shared.requestAuthorizationAndRegister()
+            await store.boot()
+            // Cold start from a tapped push: the link was parked before boot and wins over the briefing.
+            let hadDeepLink = notifications.pendingDeepLink != nil
+            await consumeDeepLink()
+            if !hadDeepLink { await home.checkBriefing(reason: "sign-in") }
+        }
+    }
+
+    /// Push tap → exact conversation (run pushes carry conversationId too).
+    private func consumeDeepLink() async {
+        guard booted, let link = notifications.pendingDeepLink else { return }
+        notifications.pendingDeepLink = nil
+        home.showSettings = false
+        home.selection = .unity
+        if let cid = link.conversationID {
+            await store.openConversation(id: cid)
+        } else if let rid = link.runID, let r = try? await UnityAIClient().run(rid), let cid = r.conversation_id {
+            await store.openConversation(id: cid)
+        }
+    }
+}
+
+// MARK: - Unity tab (the assistant chat)
+
+struct UnityChatView: View {
+    @EnvironmentObject var appState: AppState
+    @ObservedObject var store: UnityAIStore
+    @ObservedObject var home: UnityHomeModel
+    @State private var draft = ""
+    @State private var showSignOutConfirm = false
+    @FocusState private var inputFocused: Bool
 
     var body: some View {
         NavigationView {
@@ -59,17 +118,18 @@ struct UnityAIRootView: View {
                     .accessibilityIdentifier("unity.title")
                 }
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button { showConversations = true } label: { Image(systemName: "text.bubble") }
-                        .accessibilityLabel("Conversations")
-                        .accessibilityIdentifier("unity.conversations")
+                    Button { Task { await store.newChat() } } label: { Image(systemName: "square.and.pencil") }
+                        .accessibilityLabel("New chat")
+                        .accessibilityIdentifier("unity.newchat")
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
                         Button { Task { await store.newChat() } } label: { Label("New chat", systemImage: "square.and.pencil") }
+                        Button { home.selection = .chats } label: { Label("Past chats", systemImage: "bubble.left.and.bubble.right") }
                         Button { Task { await store.refreshConversations(); if let c = store.conversation { await store.open(c) } } } label: {
                             Label("Reload", systemImage: "arrow.clockwise")
                         }
-                        Button { showSettings = true } label: { Label("Notifications & Mail", systemImage: "bell.badge") }
+                        Button { home.showSettings = true } label: { Label("Notifications & Mail", systemImage: "bell.badge") }
                         Divider()
                         Text(appState.currentStaff.name)
                         Text(AppEnvironment.versionLabel)
@@ -78,15 +138,9 @@ struct UnityAIRootView: View {
                     .accessibilityIdentifier("unity.menu")
                 }
             }
-            .sheet(isPresented: $showConversations) {
-                UnityConversationsSheet(store: store)
-            }
-            .sheet(isPresented: $showSettings) {
+            .sheet(isPresented: $home.showSettings) {
                 UnitySettingsView(store: store)
             }
-            .onChange(of: notifications.pendingDeepLink) { _ in Task { await consumeDeepLink() } }
-            // Build 138: pause polling in the background, resume the SAME run on return (never an offline banner for suspension).
-            .onChange(of: scenePhase) { phase in store.scenePhaseChanged(active: phase == .active) }
             .alert("Sign out of Unity AI?", isPresented: $showSignOutConfirm) {
                 Button("Cancel", role: .cancel) {}
                 Button("Sign out", role: .destructive) {
@@ -100,30 +154,8 @@ struct UnityAIRootView: View {
             } message: {
                 Text("Your conversations stay on the server; you can sign back in with Google any time.")
             }
-            .task {
-                guard !booted else { return }
-                booted = true
-                UnityNotificationCenter.shared.install()
-                UnityNotificationCenter.shared.requestAuthorizationAndRegister()
-                await store.boot()
-                // Cold start from a tapped push: the link was parked before boot.
-                await consumeDeepLink()
-            }
         }
         .navigationViewStyle(.stack)
-    }
-
-    /// Push tap → exact conversation (run pushes carry conversationId too).
-    private func consumeDeepLink() async {
-        guard booted, let link = notifications.pendingDeepLink else { return }
-        notifications.pendingDeepLink = nil
-        showConversations = false
-        showSettings = false
-        if let cid = link.conversationID {
-            await store.openConversation(id: cid)
-        } else if let rid = link.runID, let r = try? await UnityAIClient().run(rid), let cid = r.conversation_id {
-            await store.openConversation(id: cid)
-        }
     }
 
     private func sendDraft() {
@@ -264,6 +296,9 @@ struct UnityItemView: View {
                               onUndo: { Task { await store.undo(p) } })
         case .ask(_, let question, let choices):
             UnityAskView(question: question, choices: choices, onChoice: onChoice)
+        case .options(let id, let options):
+            UnityOptionsView(options: options, busy: store.busyOptionsItemID == id,
+                             onPick: { o in Task { await store.chooseBriefingOption(o, itemID: id) } })
         case .error(_, let text):
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "exclamationmark.circle.fill").foregroundColor(Theme.danger)

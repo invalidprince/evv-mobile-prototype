@@ -35,7 +35,8 @@ final class UnityAIUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Yes"].exists && app.buttons["No"].exists, "ask_user choices")
         XCTAssertTrue(app.staticTexts["Waiting for your confirmation"].exists, "parked run status")
         XCTAssertTrue(app.buttons["unity.send"].exists, "composer present (typing stays enabled while parked)")
-        XCTAssertFalse(app.tabBars.firstMatch.exists)
+        // Build 139: the Unity tab bar (Chats · Unity · Tasks), not the EVV one.
+        XCTAssertFalse(app.tabBars.buttons["Today"].exists, "no EVV tab bar")
     }
 
     /// Rendering regression (UnityMarkdownFixtures): the claims table renders as
@@ -65,6 +66,37 @@ final class UnityAIUITests: XCTestCase {
         XCTAssertTrue(app.links["Claims report — Dec 2026"].exists || app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Claims report'")).firstMatch.exists,
                       "source link renders")
         Self.saveShot(app, "unity-fixture-details")
+    }
+
+    /// Build 139: native 3-tab container. Unity (center) is selected by
+    /// default; tapping Tasks shows the Tasks screen; Chats lists conversations.
+    func testThreeTabsUnityDefaultAndTasksScreen() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-unityai-preview"]
+        app.launch()
+        let bar = app.tabBars.firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 15), "tab bar present")
+        let chats = bar.buttons["Chats"], unity = bar.buttons["Unity"], tasks = bar.buttons["Tasks"]
+        XCTAssertTrue(chats.exists, "Chats tab")
+        XCTAssertTrue(unity.exists, "Unity tab")
+        XCTAssertTrue(tasks.exists, "Tasks tab")
+        XCTAssertEqual(bar.buttons.count, 3, "exactly three tabs")
+        XCTAssertTrue(unity.isSelected, "Unity is the default tab")
+        XCTAssertTrue(app.staticTexts["Unity AI"].waitForExistence(timeout: 5), "Unity chat is showing")
+        Self.saveShot(app, "unity-tabs-home")
+
+        tasks.tap()
+        XCTAssertTrue(tasks.isSelected)
+        XCTAssertTrue(app.navigationBars["Tasks"].waitForExistence(timeout: 5), "Tasks screen title")
+        XCTAssertTrue(app.staticTexts["Recurring"].exists || app.staticTexts["RECURRING"].exists, "Recurring section")
+        XCTAssertTrue(app.staticTexts["Morning claims summary"].exists, "preview schedule row")
+        XCTAssertTrue(app.buttons["unity.task.s1.pause"].exists, "pause action on an active schedule")
+        Self.saveShot(app, "unity-tabs-tasks")
+
+        chats.tap()
+        XCTAssertTrue(app.navigationBars["Chats"].waitForExistence(timeout: 5), "Chats screen title")
+        XCTAssertTrue(app.buttons["unity.chats.new"].exists, "New chat button")
+        Self.saveShot(app, "unity-tabs-chats")
     }
 
     /// Best-effort screenshot to /tmp on the simulator host (ignored on device).

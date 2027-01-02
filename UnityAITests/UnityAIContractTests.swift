@@ -269,3 +269,50 @@ final class UnityAIStoreTests: XCTestCase {
         XCTAssertFalse(s.canSend)
     }
 }
+
+// MARK: - Build 139 — briefing (GET /ai/me/briefing, POST /ai/me/briefing/option) + schedules
+
+extension UnityAIContractTests {
+
+    func testBriefingEmpty() throws {
+        let b = try decode(UABriefing.self, #"{"empty":true}"#)
+        XCTAssertTrue(b.isEmpty)
+        XCTAssertNil(b.conversationId)
+    }
+
+    func testBriefingFull() throws {
+        let json = #"{"conversationId":501,"messageId":9001,"text":"Morning, Nick. 3 things today.","options":[{"id":"o1","label":"Draft replies"},{"id":2,"label":"Move my 2pm"}],"calendarStatus":"ok"}"#
+        let b = try decode(UABriefing.self, json)
+        XCTAssertFalse(b.isEmpty)
+        XCTAssertEqual(b.conversationId, 501)
+        XCTAssertEqual(b.messageId, 9001)
+        XCTAssertEqual(b.options?.map { $0.id }, ["o1", "2"], "numeric option ids normalised to strings")
+        XCTAssertEqual(b.options?.map { $0.label }, ["Draft replies", "Move my 2pm"])
+        XCTAssertEqual(b.calendarStatus, "ok")
+    }
+
+    func testBriefingToleratesObjectCalendarStatusAndMissingOptions() throws {
+        let b = try decode(UABriefing.self, #"{"conversationId":"12","messageId":3,"text":"Hi","calendarStatus":{"connected":false}}"#)
+        XCTAssertEqual(b.conversationId, 12)
+        XCTAssertNil(b.options)
+        XCTAssertNil(b.calendarStatus)
+    }
+
+    func testBriefingOptionReturnsProposalCard() throws {
+        let json = #"{"ok":true,"proposal":{"proposal_id":88,"run_id":41,"action":"email.send","label":"Send reply to Ellie","class":"W2","status":"pending","button_only":true,"preview":{"summary":"Reply to **Ellie**"}},"conversation_id":501}"#
+        let r = try decode(UABriefingOptionResponse.self, json)
+        XCTAssertEqual(r.allProposals.map { $0.proposal_id }, [88])
+        XCTAssertEqual(r.allProposals.first?.isPending, true)
+        XCTAssertEqual(r.allProposals.first?.run_id, 41)
+    }
+
+    func testSchedulesListShape() throws {
+        // agent-schedules.js publicSchedule() — GET /ai/schedules
+        let json = #"{"schedules":[{"id":3,"title":"Morning claims","prompt":"Summarize claims","cadence":{"kind":"weekdays","time":"08:00"},"cadence_text":"Weekdays at 8:00 AM","timezone":"America/New_York","status":"active","running":false,"next_run_at":1767358800000,"next_run_text":"Mon, Jan 4, 8:00 AM ET","last_run_at":null,"last_status":null,"last_summary":null,"last_error":null,"consecutive_failures":0,"created_at":1767300000000,"updated_at":1767300000000}],"limits":{"max":10,"kinds":["hourly","daily","weekdays","weekly","monthly"],"default_timezone":"America/New_York"}}"#
+        let r = try decode(UASchedulesResponse.self, json)
+        XCTAssertEqual(r.schedules.count, 1)
+        XCTAssertEqual(r.schedules[0].cadenceKind, "weekdays")
+        XCTAssertFalse(r.schedules[0].isOneTime)
+        XCTAssertEqual(r.schedules[0].next_run_text, "Mon, Jan 4, 8:00 AM ET")
+    }
+}

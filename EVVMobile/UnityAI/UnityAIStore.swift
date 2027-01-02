@@ -17,10 +17,14 @@ enum UAChatItem: Identifiable, Equatable {
     case proposal(UAProposal)
     case ask(id: String, question: String, choices: [String])
     case error(id: String, text: String)
+    /// Build 139: server-defined option buttons under a briefing message
+    /// (button-only; a tap posts the option id, never free text).
+    case options(id: String, options: [UABriefingOption])
 
     var id: String {
         switch self {
-        case .message(let id, _, _), .partial(let id, _), .note(let id, _, _), .ask(let id, _, _), .error(let id, _): return id
+        case .message(let id, _, _), .partial(let id, _), .note(let id, _, _), .ask(let id, _, _), .error(let id, _),
+             .options(let id, _): return id
         case .proposal(let p): return "p\(p.proposal_id)"
         }
     }
@@ -52,6 +56,8 @@ final class UnityAIStore: ObservableObject {
     @Published var isOffline = false
     @Published var sessionLost = false
     @Published var busyProposalIDs: Set<Int> = []
+    /// Build 139: an option-button row whose POST is in flight (disables it).
+    @Published var busyOptionsItemID: String?
 
     var lastUserMessage: String?
     /// DEBUG-only canned transcript (UI tests / screenshots); never talks to the server.
@@ -60,6 +66,7 @@ final class UnityAIStore: ObservableObject {
     private var lastSeq = 0
     private var seenProposalIDs: Set<Int> = []
     private let client: UnityAITransport
+    private let briefingClient: UnityBriefingTransport
     private let defaults: UserDefaults
     private let scopeKey: String
 
@@ -77,8 +84,10 @@ final class UnityAIStore: ObservableObject {
     /// A send whose socket died while the app was inactive; settled on foreground.
     private(set) var pendingSend: (text: String, conversationID: Int?)?
 
-    init(client: UnityAITransport = UnityAIClient(), defaults: UserDefaults = .standard, scope: String = "") {
+    init(client: UnityAITransport = UnityAIClient(), defaults: UserDefaults = .standard, scope: String = "",
+         briefing: UnityBriefingTransport = UnityAIClient()) {
         self.client = client
+        self.briefingClient = briefing
         self.defaults = defaults
         self.scopeKey = "unityai.\(scope.isEmpty ? "default" : scope)"
     }
@@ -583,6 +592,56 @@ final class UnityAIStore: ObservableObject {
     func stopPolling() {
         pollTask?.cancel()
         pollTask = nil
+    }
+
+    // MARK: Briefing (build 139)
+
+    /// Show a briefing in the (already opened) conversation: make sure the
+    /// assistant message is on screen, then its option buttons under it.
+    func showBriefing(_ b: UABriefing) {
+        guard !b.isEmpty else { return }
+        let text = (b.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let msgItemID = b.messageId.map { "m\($0)" }
+        let alreadyShown = items.contains { item in
+            if let mid = msgItemID, item.id == mid { return true }
+            if case .message(_, let role, let t) = item, role == "assistant", !text.isEmpty,
+               t.trimmingCharacters(in: .whitespacesAndNewlines) == text { return true }
+            return false
+        }
+        if !alreadyShown && !text.isEmpty {
+            items.append(.message(id: msgItemID ?? "briefing-\(text.hashValue)", role: "assistant", text: text))
+        }
+        let optionsID = "bo\(b.messageId ?? b.conversationId ?? 0)"
+        items.removeAll { $0.id == optionsID }
+        if let opts = b.options, !opts.isEmpty {
+            items.append(.options(id: optionsID, options: opts))
+        }
+    }
+
+    /// Option tap → POST /ai/me/briefing/option. The result is an ordinary
+    /// proposal card (UnityProposalCard confirm flow) and/or a run to follow.
+    func chooseBriefingOption(_ option: UABriefingOption, itemID: String) async {
+        guard busyOptionsItemID == nil else { return }
+        busyOptionsItemID = itemID
+        defer { busyOptionsItemID = nil }
+        do {
+            let resp = try await briefingClient.chooseBriefingOption(option.id)
+            items.removeAll { $0.id == itemID }
+            items.append(.message(id: "bu-\(itemID)-\(option.id)", role: "user", text: option.label))
+            if let m = resp.message, m.role == "assistant" {
+                items.append(.message(id: m.stableID, role: m.role, text: m.displayContent))
+            }
+            for p in resp.allProposals { upsertProposal(p) }
+            clearConnectivityFlags()
+            if let r = resp.run, !r.isTerminal {
+                await startRun(r)
+            } else if let rid = resp.run_id ?? resp.allProposals.first?.run_id,
+                      let r = try? await client.run(rid), !r.isTerminal {
+                await startRun(r)
+            }
+        } catch {
+            handle(error, context: "sending that choice")
+        }
     }
 
     // MARK: Proposals

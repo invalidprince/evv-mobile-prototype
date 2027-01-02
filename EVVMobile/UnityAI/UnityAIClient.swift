@@ -247,3 +247,56 @@ extension UnityAIClient {
     }
 }
 
+
+// MARK: - Briefing + Tasks (build 139, 2027-01-02)
+//
+// Separate small protocols (not UnityAITransport) so existing fakes keep
+// compiling and the new view models are testable with tiny stubs.
+
+protocol UnityBriefingTransport {
+    func briefing() async throws -> UABriefing
+    func chooseBriefingOption(_ optionID: String) async throws -> UABriefingOptionResponse
+}
+
+protocol UnityTasksTransport {
+    func schedules() async throws -> [UASchedule]
+    func pauseSchedule(_ id: Int) async throws
+    func resumeSchedule(_ id: Int) async throws
+    func cancelSchedule(_ id: Int) async throws
+    func followups() async throws -> [UAFollowup]
+    func cancelFollowup(_ id: Int) async throws
+}
+
+extension UnityAIClient: UnityBriefingTransport, UnityTasksTransport {
+    func briefing() async throws -> UABriefing {
+        let r = try await session.request("GET", "/ai/me/briefing")
+        return try session.decode(UABriefing.self, from: r)
+    }
+
+    func chooseBriefingOption(_ optionID: String) async throws -> UABriefingOptionResponse {
+        let r = try await session.request("POST", "/ai/me/briefing/option", body: ["optionId": optionID])
+        return try session.decode(UABriefingOptionResponse.self, from: r)
+    }
+
+    // agent-schedules.js mountRoutes(router, '/schedules') on the /ai router.
+    func schedules() async throws -> [UASchedule] {
+        let r = try await session.request("GET", "/ai/schedules")
+        return try session.decode(UASchedulesResponse.self, from: r).schedules
+    }
+
+    func pauseSchedule(_ id: Int) async throws {
+        let r = try await session.request("POST", "/ai/schedules/\(id)/pause", body: [String: String]())
+        _ = try session.decode(JSONValue.self, from: r)
+    }
+
+    func resumeSchedule(_ id: Int) async throws {
+        let r = try await session.request("POST", "/ai/schedules/\(id)/resume", body: [String: String]())
+        _ = try session.decode(JSONValue.self, from: r)
+    }
+
+    /// DELETE = server-side cancel (status → cancelled; not resumable).
+    func cancelSchedule(_ id: Int) async throws {
+        let r = try await session.request("DELETE", "/ai/schedules/\(id)")
+        _ = try session.decode(JSONValue.self, from: r)
+    }
+}
