@@ -99,6 +99,49 @@ final class UnityAIUITests: XCTestCase {
         Self.saveShot(app, "unity-tabs-chats")
     }
 
+    /// Build 140: the v0.4.906 briefing (legacy "Connect … Settings → Unity") renders
+    /// as the plain access request with a "Give access" button and an "Open task"
+    /// chip; Open task lands on Tasks with the run highlighted; Settings has the
+    /// Unity → "Google Calendar access — Give access" row. No "connect" wording.
+    func testBriefingGiveAccessOpenTaskAndSettingsRow() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-unityai-preview", "-unityai-briefing"]
+        app.launch()
+        // First boot asks for notification permission (system alert) — dismiss it so
+        // nothing covers the briefing or the menu.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for label in ["Allow", "Don’t Allow", "Don't Allow"] where springboard.buttons[label].waitForExistence(timeout: label == "Allow" ? 6 : 1) {
+            springboard.buttons[label].tap(); break
+        }
+        let sentence = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Please give me access to your Google Calendar so I can find times that work.'")).firstMatch
+        XCTAssertTrue(sentence.waitForExistence(timeout: 15), "plain access request in the bubble")
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'connect' OR label CONTAINS 'Settings → Unity'")).count, 0, "no connect wording")
+        let give = app.buttons["unity.option.grant_access"]
+        XCTAssertTrue(give.waitForExistence(timeout: 5), "Give access button")
+        XCTAssertTrue(give.label.contains("Give access"))
+        XCTAssertEqual(app.buttons.matching(identifier: "unity.option.grant_access").count, 1, "exactly one Give access")
+        let openTask = app.buttons["unity.option.open_task.88"]
+        XCTAssertTrue(openTask.exists, "Open task chip")
+        Self.saveShot(app, "unity-v140-briefing-give-access")
+
+        openTask.tap()
+        XCTAssertTrue(app.tabBars.firstMatch.buttons["Tasks"].isSelected, "switched to Tasks")
+        XCTAssertTrue(app.staticTexts["Schedule the SSB EHR meeting"].waitForExistence(timeout: 5), "waiting task row")
+        XCTAssertTrue(app.otherElements["unity.task.highlighted"].exists || app.cells.containing(.any, identifier: "unity.task.highlighted").count > 0
+                      || app.descendants(matching: .any)["unity.task.highlighted"].exists, "run highlighted")
+        Self.saveShot(app, "unity-v140-tasks-highlight")
+
+        app.tabBars.firstMatch.buttons["Unity"].tap()
+        app.buttons["unity.menu"].tap()
+        let settings = app.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.tap()
+        XCTAssertTrue(app.staticTexts["Google Calendar access"].waitForExistence(timeout: 5), "Unity → Google Calendar access row")
+        XCTAssertTrue(app.buttons["unity.settings.calendar.give"].exists, "Give access in Settings")
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'connect'")).count, 0, "no connect wording in Settings")
+        Self.saveShot(app, "unity-v140-settings-calendar-access")
+    }
+
     /// Best-effort screenshot to /tmp on the simulator host (ignored on device).
     private static func saveShot(_ app: XCUIApplication, _ name: String) {
         let shot = app.screenshot()

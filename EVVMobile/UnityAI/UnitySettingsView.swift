@@ -12,6 +12,8 @@ import SwiftUI
 
 struct UnitySettingsView: View {
     @ObservedObject var store: UnityAIStore
+    /// Build 140: owns the "Give access" flow (shared with the briefing button).
+    @ObservedObject var home: UnityHomeModel
     @ObservedObject private var notif = UnityNotificationCenter.shared
     @Environment(\.dismiss) private var dismiss
 
@@ -30,6 +32,7 @@ struct UnitySettingsView: View {
     var body: some View {
         NavigationView {
             List {
+                unitySection
                 notificationsSection
                 inboxSection
                 followupSection
@@ -39,7 +42,7 @@ struct UnitySettingsView: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .navigationTitle("Notifications & Mail")
+            .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Done") { dismiss() } } }
             .overlay(alignment: .bottom) {
@@ -56,6 +59,47 @@ struct UnitySettingsView: View {
     }
 
     // MARK: Sections
+
+    /// Build 140: what Unity may use on your behalf. Plain wording — never "connect".
+    private var calendarGranted: Bool {
+        if loaded { return prefs.calendarAccessGranted || home.calendarAccessGranted == true }
+        return home.calendarAccessGranted == true
+    }
+
+    private var unitySection: some View {
+        Section {
+            HStack {
+                Label("Google Calendar access", systemImage: "calendar")
+                Spacer()
+                if calendarGranted {
+                    Label("Granted", systemImage: "checkmark.circle.fill")
+                        .labelStyle(.titleAndIcon)
+                        .font(.subheadline)
+                        .foregroundColor(Theme.success)
+                        .accessibilityIdentifier("unity.settings.calendar.granted")
+                } else if home.grantingAccess {
+                    ProgressView()
+                } else {
+                    Button("Give access") {
+                        Task {
+                            let ok = await home.grantAccess(scope: "calendar", fromSettings: true)
+                            if ok { prefs.google_calendar = "granted"; prefs.google_calendar_access = "granted" } else if let e = home.lastAccessError { error = e }
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.primary)
+                    .font(.subheadline.weight(.semibold))
+                    .accessibilityIdentifier("unity.settings.calendar.give")
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("unity.settings.calendar")
+        } header: { Text("Unity") } footer: {
+            Text(calendarGranted
+                 ? "Unity can check when you're free and put meetings on your calendar after you confirm them."
+                 : "Give Unity access to your Google Calendar so it can find times that work. Nothing is added to your calendar until you confirm it.")
+        }
+    }
 
     private var notificationsSection: some View {
         Section {
@@ -183,6 +227,14 @@ struct UnitySettingsView: View {
 
     private func load() async {
         notif.refreshAuthorization()
+        if store.isPreview {
+            // DEBUG preview (screenshots/UI tests): no network.
+            var p = UAPrefs.placeholder
+            p.google_calendar = ProcessInfo.processInfo.arguments.contains("-unityai-calendar-granted") ? "connected" : "reconnect"
+            prefs = p
+            loaded = true
+            return
+        }
         await run(nil) {
             prefs = try await client.prefs()
             quietEnabled = prefs.quiet_start_hour != nil

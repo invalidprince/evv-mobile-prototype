@@ -356,17 +356,72 @@ struct UAErrorBody: Codable {
 struct UABriefingOption: Codable, Equatable, Identifiable, Hashable {
     let id: String
     let label: String
+    // Build 140 (evv-poc v0.4.907): typed options.
+    //   {kind:'slot', id, label, …}                       (build 139 shape; kind may be absent)
+    //   {kind:'grant_access', scope, label:'Give access', url}
+    //   {kind:'open_task', label:'Open task', runId, conversationId, title}
+    let kind: String?
+    let scope: String?
+    let url: String?
+    let runId: Int?
+    let conversationId: Int?
+    let title: String?
 
-    init(id: String, label: String) { self.id = id; self.label = label }
+    init(id: String, label: String, kind: String? = nil, scope: String? = nil, url: String? = nil,
+         runId: Int? = nil, conversationId: Int? = nil, title: String? = nil) {
+        self.id = id; self.label = label; self.kind = kind; self.scope = scope; self.url = url
+        self.runId = runId; self.conversationId = conversationId; self.title = title
+    }
 
-    enum CodingKeys: String, CodingKey { case id, label }
+    enum Kind: Equatable { case slot, grantAccess, openTask, unknown }
+
+    /// Missing kind = the build-139 choice/slot button. Anything we don't know is ignored.
+    var optionKind: Kind {
+        switch (kind ?? "slot").lowercased() {
+        case "slot", "choice", "": return .slot
+        case "grant_access": return .grantAccess
+        case "open_task": return .openTask
+        default: return .unknown
+        }
+    }
+
+    /// The button text. grant_access is always "Give access" (never "connect").
+    var displayLabel: String {
+        switch optionKind {
+        case .grantAccess: return UABriefing.giveAccessLabel
+        case .openTask: return label.isEmpty || label == id ? "Open task" : label
+        default: return label
+        }
+    }
+
+    static func grantAccess(scope: String = "calendar") -> UABriefingOption {
+        UABriefingOption(id: "grant_access:\(scope)", label: UABriefing.giveAccessLabel, kind: "grant_access", scope: scope)
+    }
+
+    enum CodingKeys: String, CodingKey { case id, label, kind, scope, url, runId, conversationId, title }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        // ids may arrive as strings or numbers
-        if let s = try? c.decode(String.self, forKey: .id) { id = s }
-        else if let n = try? c.decode(Int.self, forKey: .id) { id = String(n) }
-        else { id = "" }
-        label = (try? c.decode(String.self, forKey: .label)) ?? id
+        kind = try? c.decode(String.self, forKey: .kind)
+        scope = try? c.decode(String.self, forKey: .scope)
+        url = try? c.decode(String.self, forKey: .url)
+        title = try? c.decode(String.self, forKey: .title)
+        func flex(_ k: CodingKeys) -> Int? {
+            if let i = try? c.decode(Int.self, forKey: k) { return i }
+            if let s = try? c.decode(String.self, forKey: k) { return Int(s) }
+            return nil
+        }
+        runId = flex(.runId)
+        conversationId = flex(.conversationId)
+        // ids may arrive as strings or numbers; typed options may carry none.
+        var rawID: String
+        if let s = try? c.decode(String.self, forKey: .id) { rawID = s }
+        else if let n = try? c.decode(Int.self, forKey: .id) { rawID = String(n) }
+        else { rawID = "" }
+        if rawID.isEmpty, let k = kind {
+            rawID = [k, scope, runId.map(String.init)].compactMap { $0 }.joined(separator: ":")
+        }
+        id = rawID
+        label = (try? c.decode(String.self, forKey: .label)) ?? rawID
     }
 }
 
@@ -404,6 +459,74 @@ struct UABriefing: Codable, Equatable {
 
     /// Nothing to show: explicit {empty:true}, or no conversation to open.
     var isEmpty: Bool { empty == true || conversationId == nil }
+
+    // MARK: Build 140 — access wording + typed options
+
+    static let giveAccessLabel = "Give access"
+    static let calendarAccessSentence = "Please give me access to your Google Calendar so I can find times that work."
+
+    /// 'needs_access' (v0.4.907) or the legacy 'needs_connect' (v0.4.906 live) → 'needs_access'.
+    var normalizedCalendarStatus: String? {
+        guard let s = calendarStatus?.lowercased() else { return nil }
+        if s == "needs_connect" || s == "needs_access" || s == "reconnect" { return "needs_access" }
+        if s == "ok" || s == "granted" || s == "connected" { return "ok" }
+        return s
+    }
+
+    var needsCalendarAccess: Bool { normalizedCalendarStatus == "needs_access" }
+
+    /// The text to put in the bubble. A v0.4.906 server still says "Connect Google
+    /// Calendar in Settings → Unity …"; replace that sentence with the plain request.
+    var displayText: String {
+        let raw = text ?? ""
+        let rewritten = UABriefing.rewriteLegacyAccessWording(raw)
+        if needsCalendarAccess && !rewritten.contains(UABriefing.calendarAccessSentence) {
+            let t = rewritten.trimmingCharacters(in: .whitespacesAndNewlines)
+            return t.isEmpty ? UABriefing.calendarAccessSentence : t + "\n\n" + UABriefing.calendarAccessSentence
+        }
+        return rewritten
+    }
+
+    /// Buttons to render: known kinds only; a missing-calendar brief always gets
+    /// exactly one "Give access" button even when the server didn't send one.
+    var displayOptions: [UABriefingOption] {
+        var out = (options ?? []).filter { $0.optionKind != .unknown }
+        if needsCalendarAccess && !out.contains(where: { $0.optionKind == .grantAccess && ($0.scope ?? "calendar") == "calendar" }) {
+            out.insert(.grantAccess(scope: "calendar"), at: 0)
+        }
+        return out
+    }
+
+    /// "… Connect Google Calendar in Settings → Unity to let me suggest times." →
+    /// the plain access request. Other text is untouched.
+    static func rewriteLegacyAccessWording(_ s: String) -> String {
+        // Only Calendar sentences: other "Settings → Unity" notes are left alone.
+        guard s.range(of: "calendar", options: .caseInsensitive) != nil,
+              s.range(of: "Settings → Unity", options: .caseInsensitive) != nil
+                || s.range(of: "Settings > Unity", options: .caseInsensitive) != nil
+                || s.range(of: "connect", options: .caseInsensitive) != nil else { return s }
+        let pattern = "[^.!?\\n]*(?:[Cc]onnect[^.!?\\n]*Calendar|Calendar[^.!?\\n]*Settings (?:→|>) Unity)[^.!?\\n]*[.!?]?"
+        guard let re = try? NSRegularExpression(pattern: pattern) else { return s }
+        var replaced = false
+        let ns = s as NSString
+        var out = ""
+        var cursor = 0
+        for m in re.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
+            out += ns.substring(with: NSRange(location: cursor, length: m.range.location - cursor))
+            let lead = ns.substring(with: m.range).prefix { $0 == " " }
+            if !replaced { out += lead + calendarAccessSentence; replaced = true }
+            cursor = m.range.location + m.range.length
+        }
+        out += ns.substring(from: cursor)
+        return out
+    }
+}
+
+/// POST /ai/me/google-connect-token → {token, url}. Internal name only — the UI
+/// says "Give access".
+struct UAGoogleAccessLink: Codable, Equatable {
+    let token: String?
+    let url: String
 }
 
 struct UABriefingOptionResponse: Codable {

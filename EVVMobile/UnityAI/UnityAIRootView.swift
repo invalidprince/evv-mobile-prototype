@@ -25,8 +25,16 @@ struct UnityAIRootView: View {
             t = UnityTasksViewModel.preview()
         }
         #endif
+        let h = UnityHomeModel(store: s)
+        h.tasks = t
+        t.onOpenConversation = { [weak s, weak h] cid in
+            Task { @MainActor in
+                h?.selection = .unity
+                await s?.openConversation(id: cid)
+            }
+        }
         _store = StateObject(wrappedValue: s)
-        _home = StateObject(wrappedValue: UnityHomeModel(store: s))
+        _home = StateObject(wrappedValue: h)
         _tasks = StateObject(wrappedValue: t)
     }
     @State private var booted = false
@@ -129,7 +137,7 @@ struct UnityChatView: View {
                         Button { Task { await store.refreshConversations(); if let c = store.conversation { await store.open(c) } } } label: {
                             Label("Reload", systemImage: "arrow.clockwise")
                         }
-                        Button { home.showSettings = true } label: { Label("Notifications & Mail", systemImage: "bell.badge") }
+                        Button { home.showSettings = true } label: { Label("Settings", systemImage: "gearshape") }
                         Divider()
                         Text(appState.currentStaff.name)
                         Text(AppEnvironment.versionLabel)
@@ -139,7 +147,7 @@ struct UnityChatView: View {
                 }
             }
             .sheet(isPresented: $home.showSettings) {
-                UnitySettingsView(store: store)
+                UnitySettingsView(store: store, home: home)
             }
             .alert("Sign out of Unity AI?", isPresented: $showSignOutConfirm) {
                 Button("Cancel", role: .cancel) {}

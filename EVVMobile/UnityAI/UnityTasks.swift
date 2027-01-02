@@ -11,10 +11,10 @@ import SwiftUI
 //   • Scheduled sends — no server route exists yet → shown as not available.
 
 struct UnityTaskRow: Identifiable, Equatable {
-    enum Kind: String { case scheduled, recurring, followup, scheduledSend }
-    enum Action: String, CaseIterable { case pause, resume, cancel
+    enum Kind: String { case scheduled, recurring, followup, scheduledSend, waiting }
+    enum Action: String, CaseIterable { case pause, resume, cancel, open
         var title: String {
-            switch self { case .pause: return "Pause"; case .resume: return "Resume"; case .cancel: return "Cancel" }
+            switch self { case .pause: return "Pause"; case .resume: return "Resume"; case .cancel: return "Cancel"; case .open: return "Answer" }
         }
     }
 
@@ -27,6 +27,8 @@ struct UnityTaskRow: Identifiable, Equatable {
     let status: String
     /// Actions the server supports for this row; empty → the UI shows "—".
     let actions: [Action]
+    /// Build 140: waiting runs open their conversation.
+    var conversationID: Int? = nil
 }
 
 struct UnityTaskSection: Identifiable, Equatable {
@@ -47,12 +49,56 @@ final class UnityTasksViewModel: ObservableObject {
     @Published var busyRowIDs: Set<String> = []
     @Published var errorText: String?
 
+    /// Build 140: agent runs waiting on the user ("Waiting for your answer").
+    @Published private(set) var waitingRows: [UnityTaskRow] = []
+    /// Build 140: row highlighted by an open_task chip in the briefing.
+    @Published private(set) var highlightedRowID: String?
+    /// Set by the root view: "Answer" on a waiting run → its conversation in the Unity tab.
+    var onOpenConversation: ((Int) -> Void)?
+
     private let client: UnityTasksTransport?
 
     /// client nil = DEBUG preview (canned rows, no network).
     init(client: UnityTasksTransport?) { self.client = client }
 
-    var isEmpty: Bool { sections.allSatisfy { $0.rows.isEmpty } }
+    var isEmpty: Bool { sections.allSatisfy { $0.rows.isEmpty } && waitingRows.isEmpty }
+
+    // MARK: Build 140 — waiting runs + open_task highlight
+
+    static func runTitle(_ r: UARun) -> String? {
+        let plan = r.plan
+        for key in ["title", "goal"] {
+            if let s = plan?[key]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty { return s }
+        }
+        if let first = plan?["steps"]?.arrayValue?.first ?? plan?.arrayValue?.first {
+            let s = (first["text"]?.stringValue ?? first["title"]?.stringValue ?? first.stringValue ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !s.isEmpty { return s }
+        }
+        return nil
+    }
+
+    static func row(forRun r: UARun, title: String? = nil) -> UnityTaskRow {
+        let t = title ?? runTitle(r) ?? "Task #\(r.id)"
+        let status = r.status == "waiting_confirmation" ? "Needs your OK" : "Waiting for your answer"
+        return UnityTaskRow(id: "r\(r.id)", kind: .waiting, sourceID: r.id, title: t, detail: nil,
+                            status: status, actions: r.conversation_id == nil ? [] : [.open], conversationID: r.conversation_id)
+    }
+
+    /// open_task chip: highlight that run; if the list doesn't have it (yet), add it
+    /// from what the chip carried so the user always lands on something.
+    func highlight(runID: Int?, conversationID: Int?, title: String?) {
+        guard let rid = runID else { highlightedRowID = nil; return }
+        let id = "r\(rid)"
+        if !waitingRows.contains(where: { $0.id == id }) {
+            waitingRows.insert(UnityTaskRow(id: id, kind: .waiting, sourceID: rid,
+                                            title: (title?.isEmpty == false ? title! : "Task #\(rid)"), detail: nil,
+                                            status: "Waiting for your answer", actions: conversationID == nil ? [] : [.open],
+                                            conversationID: conversationID), at: 0)
+        }
+        highlightedRowID = id
+        Task { await self.refresh() }
+    }
 
     // MARK: mapping (pure; unit-tested)
 
@@ -124,7 +170,16 @@ final class UnityTasksViewModel: ObservableObject {
         defer { isLoading = false; loadedOnce = true }
         async let sched: Result<[UASchedule], Error> = Self.capture { try await client.schedules() }
         async let fups: Result<[UAFollowup], Error> = Self.capture { try await client.followups() }
-        let (s, f) = await (sched, fups)
+        async let waiting: Result<[UARun], Error> = Self.capture { try await client.waitingRuns() }
+        let (s, f, w) = await (sched, fups, waiting)
+        if case .success(let runs) = w {
+            var rows = runs.map { Self.row(forRun: $0) }
+            // Keep a highlighted chip row the server list doesn't (yet) include.
+            if let h = highlightedRowID, !rows.contains(where: { $0.id == h }), let kept = waitingRows.first(where: { $0.id == h }) {
+                rows.insert(kept, at: 0)
+            }
+            waitingRows = rows
+        }
         var sUnavailable: String?, fUnavailable: String?
         var sv: [UASchedule]? = nil, fv: [UAFollowup]? = nil
         switch s { case .success(let v): sv = v; case .failure(let e): sUnavailable = Self.unavailableText(e, what: "scheduled tasks") }
@@ -133,6 +188,11 @@ final class UnityTasksViewModel: ObservableObject {
     }
 
     func perform(_ action: UnityTaskRow.Action, on row: UnityTaskRow) async {
+        if action == .open, let cid = row.conversationID {
+            if highlightedRowID == row.id { highlightedRowID = nil }
+            onOpenConversation?(cid)
+            return
+        }
         guard let client = client, row.actions.contains(action) else { return }
         busyRowIDs.insert(row.id)
         defer { busyRowIDs.remove(row.id) }
@@ -181,6 +241,10 @@ final class UnityTasksViewModel: ObservableObject {
             UAFollowup(id: 5, recipient_email: "ellie@example.com", recipient_name: "Ellie", subject: "Scheduling our meeting",
                        status: "active", due_at: nil, sent_at: nil, replied_at: nil, conversation_id: nil),
         ])
+        m.waitingRows = [row(forRun: UARun(id: 88, conversation_id: 1, status: "waiting_input",
+                                           plan: .object(["title": .string("Schedule the SSB EHR meeting")]), error: nil,
+                                           cancel_requested: nil, usage: nil, step_count: nil, write_count: nil,
+                                           created_at: nil, finished_at: nil, mine: true))]
         m.loadedOnce = true
         return m
     }
@@ -195,7 +259,13 @@ struct UnityTasksView: View {
 
     var body: some View {
         NavigationView {
+          ScrollViewReader { proxy in
             List {
+                if !model.waitingRows.isEmpty {
+                    Section("Waiting for your answer") {
+                        ForEach(model.waitingRows) { row in rowView(row) }
+                    }
+                }
                 if let err = model.errorText {
                     Section { Text(err).font(.footnote).foregroundColor(Theme.danger) }
                 }
@@ -228,6 +298,11 @@ struct UnityTasksView: View {
                     }
                 }
             }
+            .onChange(of: model.highlightedRowID) { id in
+                guard let id = id else { return }
+                withAnimation { proxy.scrollTo(id, anchor: .top) }
+            }
+            .onAppear { if let id = model.highlightedRowID { proxy.scrollTo(id, anchor: .top) } }
             .navigationTitle("Tasks")
             .refreshable { await model.refresh() }
             .overlay { if model.isLoading && !model.loadedOnce { ProgressView() } }
@@ -242,11 +317,13 @@ struct UnityTasksView: View {
             } message: {
                 Text(confirmCancel?.kind == .followup ? "Unity will stop watching for a reply." : "Unity will stop running this task. You can't undo this.")
             }
+          }
         }
         .navigationViewStyle(.stack)
     }
 
     @ViewBuilder private func rowView(_ row: UnityTaskRow) -> some View {
+        let highlighted = model.highlightedRowID == row.id
         VStack(alignment: .leading, spacing: 6) {
             Text(row.title).font(.subheadline.weight(.semibold)).lineLimit(2)
             if let d = row.detail, !d.isEmpty { Text(d).font(.caption).foregroundColor(.secondary) }
@@ -276,6 +353,10 @@ struct UnityTasksView: View {
             }
         }
         .padding(.vertical, 2)
+        .id(row.id)
+        .listRowBackground(highlighted ? Theme.primary.opacity(0.14) : nil)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(highlighted ? "unity.task.highlighted" : "unity.task.\(row.id)")
     }
 
     private func statusColor(_ row: UnityTaskRow) -> Color {

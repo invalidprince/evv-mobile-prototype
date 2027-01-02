@@ -30,6 +30,15 @@ enum UAChatItem: Identifiable, Equatable {
     }
 }
 
+/// Build 140: briefing buttons the phone handles itself (no POST /ai/me/briefing/option).
+@MainActor
+protocol UnityBriefingActions: AnyObject {
+    /// "Give access" → one-time Google access page → re-run the briefing.
+    func grantAccess(_ option: UABriefingOption) async
+    /// "Open task" → Tasks tab, that run highlighted.
+    func openTask(_ option: UABriefingOption)
+}
+
 struct UAPlanStep: Equatable, Identifiable {
     let text: String
     let status: String
@@ -58,6 +67,8 @@ final class UnityAIStore: ObservableObject {
     @Published var busyProposalIDs: Set<Int> = []
     /// Build 139: an option-button row whose POST is in flight (disables it).
     @Published var busyOptionsItemID: String?
+    /// Build 140: set by UnityHomeModel (grant_access / open_task taps).
+    weak var briefingActions: UnityBriefingActions?
 
     var lastUserMessage: String?
     /// DEBUG-only canned transcript (UI tests / screenshots); never talks to the server.
@@ -128,7 +139,24 @@ final class UnityAIStore: ObservableObject {
         }
         s.run = UARun(id: 7, conversation_id: 1, status: "waiting_confirmation", plan: nil, error: nil, cancel_requested: nil, usage: nil, step_count: nil, write_count: nil, created_at: nil, finished_at: nil, mine: true)
         s.statusText = s.friendlyStatus("waiting_confirmation")
+        if ProcessInfo.processInfo.arguments.contains("-unityai-briefing") { s.loadBriefingPreview() }
         return s
+    }
+
+    /// Build 140 screenshots/UI test: the exact v0.4.906 live briefing (legacy
+    /// needs_connect wording, no button) → rewritten text + "Give access" + "Open task".
+    func loadBriefingPreview() {
+        run = nil
+        statusText = nil
+        isBusy = false
+        conversation = UAConversation(id: 173, title: "Your briefing", created_at: nil, updated_at: nil)
+        conversations = [conversation!]
+        let legacy = "Ellie replied and can't do Thursday, Jan 7 or Friday, Jan 8 morning. Connect Google Calendar in Settings → Unity to let me suggest times.\n\nTask “Schedule the SSB EHR meeting” is waiting for your answer."
+        items = [.message(id: "m458", role: "assistant", text: legacy)]
+        showBriefing(UABriefing(conversationId: 173, messageId: 458, text: legacy,
+                                options: [UABriefingOption(id: "", label: "Open task", kind: "open_task", runId: 88,
+                                                           conversationId: 1, title: "Schedule the SSB EHR meeting")],
+                                calendarStatus: "needs_connect"))
     }
     #endif
 
@@ -181,7 +209,12 @@ final class UnityAIStore: ObservableObject {
         do {
             let page = try await client.messages(conversationID: c.id)
             if let title = page.conversation?.title { conversation?.title = title }
-            items = page.messages.map { .message(id: $0.stableID, role: $0.role, text: $0.displayContent) }
+            // Build 140: v0.4.906 briefings in the history said "Connect Google Calendar in Settings → Unity";
+            // show the plain access request instead (Calendar sentences only).
+            items = page.messages.map { m in
+                .message(id: m.stableID, role: m.role,
+                         text: m.role == "assistant" ? UABriefing.rewriteLegacyAccessWording(m.displayContent) : m.displayContent)
+            }
             clearConnectivityFlags()
             await resumeActiveRunIfAny(conversationID: c.id)
         } catch {
@@ -598,29 +631,91 @@ final class UnityAIStore: ObservableObject {
 
     /// Show a briefing in the (already opened) conversation: make sure the
     /// assistant message is on screen, then its option buttons under it.
+    ///
+    /// Build 140 — ONE bubble per briefing: an item id already on screen is never
+    /// appended again (its text is refreshed in place), older briefings' buttons
+    /// are replaced by the new set, legacy "connect … Settings → Unity" wording is
+    /// rewritten to the plain access request, unknown option kinds are dropped.
     func showBriefing(_ b: UABriefing) {
         guard !b.isEmpty else { return }
-        let text = (b.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = b.displayText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawText = (b.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let msgItemID = b.messageId.map { "m\($0)" }
-        let alreadyShown = items.contains { item in
-            if let mid = msgItemID, item.id == mid { return true }
-            if case .message(_, let role, let t) = item, role == "assistant", !text.isEmpty,
-               t.trimmingCharacters(in: .whitespacesAndNewlines) == text { return true }
-            return false
+        // Old briefing bubbles in the history (v0.4.906) may still say "Connect … Settings → Unity".
+        items = items.map { item in
+            if case .message(let id, "assistant", let t) = item {
+                let fixed = UABriefing.rewriteLegacyAccessWording(t)
+                if fixed != t { return .message(id: id, role: "assistant", text: fixed) }
+            }
+            return item
         }
-        if !alreadyShown && !text.isEmpty {
-            items.append(.message(id: msgItemID ?? "briefing-\(text.hashValue)", role: "assistant", text: text))
+        if let mid = msgItemID, let idx = items.firstIndex(where: { $0.id == mid }) {
+            if !text.isEmpty { items[idx] = .message(id: mid, role: "assistant", text: text) }
+        } else {
+            let sameText = items.contains { item in
+                if case .message(_, "assistant", let t) = item, !text.isEmpty {
+                    let tt = t.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return tt == text || (!rawText.isEmpty && tt == rawText)
+                }
+                return false
+            }
+            if !sameText && !text.isEmpty {
+                items.append(.message(id: msgItemID ?? "briefing-\(text.hashValue)", role: "assistant", text: text))
+            }
         }
-        let optionsID = "bo\(b.messageId ?? b.conversationId ?? 0)"
-        items.removeAll { $0.id == optionsID }
-        if let opts = b.options, !opts.isEmpty {
-            items.append(.options(id: optionsID, options: opts))
+        // One live set of briefing buttons: drop every earlier briefing's row.
+        items.removeAll { if case .options(let id, _) = $0 { return id.hasPrefix("bo") }; return false }
+        let opts = b.displayOptions
+        if !opts.isEmpty {
+            items.append(.options(id: "bo\(b.messageId ?? b.conversationId ?? 0)", options: opts))
+        }
+        if let mid = b.messageId { lastShownBriefingMessageID = mid }
+    }
+
+    // MARK: Build 140 — persisted "last briefing shown" (survives relaunch)
+
+    private var lastBriefingKey: String { scopeKey + ".lastBriefingMessage" }
+    var lastShownBriefingMessageID: Int? {
+        get { defaults.object(forKey: lastBriefingKey) as? Int }
+        set { defaults.set(newValue, forKey: lastBriefingKey) }
+    }
+
+    /// Inline, non-retry note under the transcript (e.g. Google access didn't go through).
+    func showInlineNote(_ text: String, kind: String = "warning") {
+        items.removeAll { $0.id == "access-note" }
+        items.append(.note(id: "access-note", kind: kind, text: text))
+    }
+
+    func clearInlineNote() { items.removeAll { $0.id == "access-note" } }
+
+    /// After access is granted the old "Give access" button must go, even if the
+    /// forced briefing comes back empty.
+    func removeGrantAccessOptions(scope: String) {
+        items = items.compactMap { item in
+            guard case .options(let id, let opts) = item else { return item }
+            let kept = opts.filter { !($0.optionKind == .grantAccess && ($0.scope ?? "calendar") == scope) }
+            if kept.isEmpty { return nil }
+            return kept.count == opts.count ? item : .options(id: id, options: kept)
         }
     }
 
     /// Option tap → POST /ai/me/briefing/option. The result is an ordinary
     /// proposal card (UnityProposalCard confirm flow) and/or a run to follow.
+    /// Build 140: grant_access / open_task are handled on the phone (no POST);
+    /// unknown kinds do nothing.
     func chooseBriefingOption(_ option: UABriefingOption, itemID: String) async {
+        switch option.optionKind {
+        case .grantAccess:
+            await briefingActions?.grantAccess(option)
+            return
+        case .openTask:
+            briefingActions?.openTask(option)
+            return
+        case .unknown:
+            return
+        case .slot:
+            break
+        }
         guard busyOptionsItemID == nil else { return }
         busyOptionsItemID = itemID
         defer { busyOptionsItemID = nil }

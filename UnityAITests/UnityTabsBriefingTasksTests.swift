@@ -16,7 +16,8 @@ final class UnityTabsBriefingTasksTests: XCTestCase {
         var calls = 0
         var optionCalls: [String] = []
         init(_ r: Result<UABriefing, Error>) { result = r }
-        func briefing() async throws -> UABriefing { calls += 1; return try result.get() }
+        var forces: [Bool] = []
+        func briefing(force: Bool) async throws -> UABriefing { calls += 1; forces.append(force); return try result.get() }
         func chooseBriefingOption(_ optionID: String) async throws -> UABriefingOptionResponse {
             optionCalls.append(optionID)
             guard let r = optionResponse else { throw UnityWebSessionError.http(404, nil, "no") }

@@ -157,6 +157,20 @@ struct UAPrefs: Codable, Equatable {
     var inbox_checked_at: String?
     var devices: Int?
     var push_configured: Bool?
+    /// v0.4.906: 'connected' | 'reconnect' | 'unknown'; v0.4.907 may say 'granted' /
+    /// 'needs_access'. Optional so older servers still decode.
+    var google_calendar: String?
+    /// v0.4.907: 'granted' | 'needs_access' | 'unknown' (preferred when present).
+    var google_calendar_access: String?
+
+    /// Build 140: More → Unity → "Google Calendar access — Granted / Give access".
+    var calendarAccessGranted: Bool {
+        if let a = google_calendar_access?.lowercased(), a == "granted" || a == "needs_access" { return a == "granted" }
+        switch (google_calendar ?? "").lowercased() {
+        case "connected", "granted", "ok", "yes", "true": return true
+        default: return false
+        }
+    }
 
     static let placeholder = UAPrefs(completion_push: true, inbox_watch: false, inbox_interval_min: 15, quiet_start_hour: nil,
                                      quiet_end_hour: nil, followup_watch: false, followup_hours: 48, style_learning: false,
@@ -254,8 +268,19 @@ extension UnityAIClient {
 // compiling and the new view models are testable with tiny stubs.
 
 protocol UnityBriefingTransport {
-    func briefing() async throws -> UABriefing
+    /// force=true → GET /ai/me/briefing?force=1 (bypasses the server's 10-min
+    /// idempotency; used right after Google access is granted).
+    func briefing(force: Bool) async throws -> UABriefing
     func chooseBriefingOption(_ optionID: String) async throws -> UABriefingOptionResponse
+}
+
+extension UnityBriefingTransport {
+    func briefing() async throws -> UABriefing { try await briefing(force: false) }
+}
+
+/// Build 140: "Give access" — mint the one-time Google access link for this user.
+protocol UnityAccessTransport {
+    func googleAccessLink(scope: String) async throws -> UAGoogleAccessLink
 }
 
 protocol UnityTasksTransport {
@@ -265,12 +290,28 @@ protocol UnityTasksTransport {
     func cancelSchedule(_ id: Int) async throws
     func followups() async throws -> [UAFollowup]
     func cancelFollowup(_ id: Int) async throws
+    /// Build 140: agent runs parked on the user (waiting_input / waiting_confirmation).
+    func waitingRuns() async throws -> [UARun]
 }
 
-extension UnityAIClient: UnityBriefingTransport, UnityTasksTransport {
-    func briefing() async throws -> UABriefing {
-        let r = try await session.request("GET", "/ai/me/briefing")
+extension UnityTasksTransport {
+    func waitingRuns() async throws -> [UARun] { [] }
+}
+
+extension UnityAIClient: UnityBriefingTransport, UnityTasksTransport, UnityAccessTransport {
+    func briefing(force: Bool) async throws -> UABriefing {
+        let r = try await session.request("GET", "/ai/me/briefing",
+                                          query: force ? [URLQueryItem(name: "force", value: "1")] : [])
         return try session.decode(UABriefing.self, from: r)
+    }
+
+    func googleAccessLink(scope: String) async throws -> UAGoogleAccessLink {
+        let r = try await session.request("POST", "/ai/me/google-connect-token", body: ["scope": scope])
+        return try session.decode(UAGoogleAccessLink.self, from: r)
+    }
+
+    func waitingRuns() async throws -> [UARun] {
+        try await runs().filter { $0.isParked && $0.mine == true }
     }
 
     func chooseBriefingOption(_ optionID: String) async throws -> UABriefingOptionResponse {
