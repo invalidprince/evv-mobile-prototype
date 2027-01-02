@@ -24,6 +24,8 @@ struct UnitySettingsView: View {
     @State private var toast: String?
     @State private var followups: [UAFollowup] = []
     @State private var quietEnabled = false
+    /// Build 141: agent autonomy (pilot users only; nil until loaded or when not a pilot).
+    @State private var agent: UAAgentSettings?
 
     private let client = UnityAIClient()
     private let intervals = [15, 30, 60, 120]
@@ -94,10 +96,29 @@ struct UnitySettingsView: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("unity.settings.calendar")
+            if let a = agent, a.pilot {
+                Toggle("Just do it", isOn: Binding(get: { a.isAuto }, set: { on in Task { await setAutonomy(on ? "auto" : "card") } }))
+                    .accessibilityIdentifier("unity.settings.autonomy")
+            }
         } header: { Text("Unity") } footer: {
-            Text(calendarGranted
-                 ? "Unity can check when you're free and put meetings on your calendar after you confirm them."
-                 : "Give Unity access to your Google Calendar so it can find times that work. Nothing is added to your calendar until you confirm it.")
+            if let a = agent, a.pilot {
+                Text(a.isAuto
+                     ? "Unity acts first and then tells you what it did, with Undo where possible. It still asks you first for anything that mentions a client or health details, anyone outside fbhi.net, record changes, or after \(a.daily_cap ?? 20) automatic sends in a day."
+                     : "Unity asks before it sends or changes anything. Turn on \"Just do it\" to let it handle follow-ups, replies and meeting times on its own and tell you afterward.")
+            } else {
+                Text(calendarGranted
+                     ? "Unity can check when you're free and put meetings on your calendar after you confirm them."
+                     : "Give Unity access to your Google Calendar so it can find times that work. Nothing is added to your calendar until you confirm it.")
+            }
+        }
+    }
+
+    /// Build 141: flip the autonomy switch (server owns the value; reload on failure).
+    private func setAutonomy(_ mode: String) async {
+        await run(nil) {
+            let r = try await client.setAgentAutonomy(mode)
+            agent?.autonomy = r.autonomy
+            return mode == "auto" ? "Unity will act first and tell you." : "Unity will ask first."
         }
     }
 
@@ -240,6 +261,7 @@ struct UnitySettingsView: View {
             quietEnabled = prefs.quiet_start_hour != nil
             loaded = true
             followups = (try? await client.followups()) ?? []
+            agent = try? await client.agentSettings()   // Build 141: nil when the route is missing or not a pilot → switch hidden
             return nil
         }
     }

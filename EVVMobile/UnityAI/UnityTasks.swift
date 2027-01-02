@@ -53,6 +53,8 @@ final class UnityTasksViewModel: ObservableObject {
     @Published private(set) var waitingRows: [UnityTaskRow] = []
     /// Build 140: row highlighted by an open_task chip in the briefing.
     @Published private(set) var highlightedRowID: String?
+    /// Build 141: "Unity did this" — automatic actions (pilot users; empty otherwise).
+    @Published private(set) var didThis: [UAAgentAction] = []
     /// Set by the root view: "Answer" on a waiting run → its conversation in the Unity tab.
     var onOpenConversation: ((Int) -> Void)?
 
@@ -171,7 +173,9 @@ final class UnityTasksViewModel: ObservableObject {
         async let sched: Result<[UASchedule], Error> = Self.capture { try await client.schedules() }
         async let fups: Result<[UAFollowup], Error> = Self.capture { try await client.followups() }
         async let waiting: Result<[UARun], Error> = Self.capture { try await client.waitingRuns() }
-        let (s, f, w) = await (sched, fups, waiting)
+        async let did: Result<[UAAgentAction], Error> = Self.capture { try await client.agentActions() }
+        let (s, f, w, d) = await (sched, fups, waiting, did)
+        if case .success(let rows) = d { didThis = rows }
         if case .success(let runs) = w {
             var rows = runs.map { Self.row(forRun: $0) }
             // Keep a highlighted chip row the server list doesn't (yet) include.
@@ -264,6 +268,18 @@ struct UnityTasksView: View {
                 if !model.waitingRows.isEmpty {
                     Section("Waiting for your answer") {
                         ForEach(model.waitingRows) { row in rowView(row) }
+                    }
+                }
+                if !model.didThis.isEmpty {
+                    Section("Unity did this") {
+                        ForEach(model.didThis) { a in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(a.summary.isEmpty ? a.action_key : a.summary).font(.subheadline)
+                                Text(a.statusText).font(.caption).foregroundColor(a.status == "done" ? Theme.success : .secondary)
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("unity.tasks.didthis.\(a.id)")
+                        }
                     }
                 }
                 if let err = model.errorText {

@@ -579,3 +579,57 @@ struct UASchedule: Codable, Equatable, Identifiable {
 }
 
 struct UASchedulesResponse: Codable { let schedules: [UASchedule] }
+
+
+// MARK: - Build 141: Unity agent brain v2 (pilot) — autonomy setting + "Unity did this" log
+
+/// GET /ai/me/agent/settings
+struct UAAgentSettings: Codable, Equatable {
+    var pilot: Bool
+    var autonomy: String          // "card" (ask first) | "auto" (just do it)
+    var daily_cap: Int?
+    var only_domain: String?
+    var isAuto: Bool { autonomy == "auto" }
+}
+
+/// PUT /ai/me/agent/settings → { ok, autonomy }
+struct UAAgentAutonomyResponse: Codable, Equatable {
+    var ok: Bool?
+    var autonomy: String
+}
+
+/// One row of the "Unity did this" log (GET /ai/me/agent/actions).
+struct UAAgentAction: Codable, Identifiable, Equatable {
+    var id: Int
+    var status: String            // queued | running | done | failed | cancelled | undone | card
+    var action_key: String
+    var summary: String
+    var reason: String?           // hard-limit reason when status == card: phi | external | records | daily_cap
+    var executed_at: String?
+    var created_at: String?
+
+    /// Plain wording for the status column. Never mentions the limits by their internal names.
+    var statusText: String {
+        switch status {
+        case "done": return "Done"
+        case "queued", "running": return "Sending in a minute"
+        case "cancelled": return "Cancelled"
+        case "undone": return "Undone"
+        case "failed": return "Didn't go through"
+        case "card":
+            switch reason ?? "" {
+            case "phi": return "Needed your OK — mentions a client or health details"
+            case "external": return "Needed your OK — outside fbhi.net"
+            case "records": return "Needed your OK — changes a record"
+            case "daily_cap": return "Needed your OK — daily limit reached"
+            default: return "Needed your OK"
+            }
+        default: return status.capitalized
+        }
+    }
+}
+
+struct UAAgentActionsResponse: Codable {
+    var actions: [UAAgentAction]
+}
+

@@ -296,9 +296,34 @@ protocol UnityTasksTransport {
 
 extension UnityTasksTransport {
     func waitingRuns() async throws -> [UARun] { [] }
+    /// Build 141: "Unity did this" log (pilot users; empty for everyone else).
+    func agentActions() async throws -> [UAAgentAction] { [] }
+}
+
+/// Build 141: the autonomy switch (Settings → Unity). Pilot users only; the server owns the default.
+protocol UnityAgentSettingsTransport {
+    func agentSettings() async throws -> UAAgentSettings
+    func setAgentAutonomy(_ mode: String) async throws -> UAAgentAutonomyResponse
+}
+
+extension UnityAIClient: UnityAgentSettingsTransport {
+    func agentSettings() async throws -> UAAgentSettings {
+        let r = try await session.request("GET", "/ai/me/agent/settings")
+        return try session.decode(UAAgentSettings.self, from: r)
+    }
+
+    func setAgentAutonomy(_ mode: String) async throws -> UAAgentAutonomyResponse {
+        let r = try await session.request("PUT", "/ai/me/agent/settings", body: ["autonomy": mode])
+        return try session.decode(UAAgentAutonomyResponse.self, from: r)
+    }
 }
 
 extension UnityAIClient: UnityBriefingTransport, UnityTasksTransport, UnityAccessTransport {
+    func agentActions() async throws -> [UAAgentAction] {
+        let r = try await session.request("GET", "/ai/me/agent/actions")
+        return try session.decode(UAAgentActionsResponse.self, from: r).actions
+    }
+
     func briefing(force: Bool) async throws -> UABriefing {
         let r = try await session.request("GET", "/ai/me/briefing",
                                           query: force ? [URLQueryItem(name: "force", value: "1")] : [])
