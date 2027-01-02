@@ -95,7 +95,8 @@ final class UnityAIUITests: XCTestCase {
 
         chats.tap()
         XCTAssertTrue(app.navigationBars["Chats"].waitForExistence(timeout: 5), "Chats screen title")
-        XCTAssertTrue(app.buttons["unity.chats.new"].exists, "New chat button")
+        // Build 142: the Chats list no longer has a "New chat" row — compose on the Unity tab is the only way to start one.
+        XCTAssertFalse(app.buttons["unity.chats.new"].exists, "no New chat row in the Chats list")
         Self.saveShot(app, "unity-tabs-chats")
     }
 

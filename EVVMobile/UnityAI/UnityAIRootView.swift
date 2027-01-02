@@ -125,14 +125,22 @@ struct UnityChatView: View {
                     }
                     .accessibilityIdentifier("unity.title")
                 }
+                // Build 142: top-left is where iOS puts Back, and that is where the
+                // compose button used to live — "going back" silently started an empty
+                // chat (Nick, build 51). Now top-left really goes back (to Chats) and
+                // compose lives top-right, the ONLY thing that starts a new chat.
                 ToolbarItem(placement: .navigationBarLeading) {
+                    Button { home.selection = .chats } label: {
+                        HStack(spacing: 3) { Image(systemName: "chevron.left"); Text("Chats") }
+                    }
+                    .accessibilityLabel("Chats")
+                    .accessibilityIdentifier("unity.back.chats")
+                }
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
                     Button { Task { await store.newChat() } } label: { Image(systemName: "square.and.pencil") }
                         .accessibilityLabel("New chat")
                         .accessibilityIdentifier("unity.newchat")
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
-                        Button { Task { await store.newChat() } } label: { Label("New chat", systemImage: "square.and.pencil") }
                         Button { home.selection = .chats } label: { Label("Past chats", systemImage: "bubble.left.and.bubble.right") }
                         Button { Task { await store.refreshConversations(); if let c = store.conversation { await store.open(c) } } } label: {
                             Label("Reload", systemImage: "arrow.clockwise")
@@ -219,7 +227,7 @@ struct UnityTranscriptView: View {
                 // never idle). Markdown parsing is cached, so eager layout stays cheap.
                 VStack(alignment: .leading, spacing: 12) {
                     if store.items.isEmpty && !store.isLoadingHistory && store.partialText == nil {
-                        UnityEmptyState()
+                        UnityEmptyState(backTo: store.lastOpenedConversation) { c in Task { await store.open(c) } }
                     }
                     ForEach(store.items) { item in
                         UnityItemView(item: item, store: store, onChoice: onChoice,
@@ -256,6 +264,9 @@ struct UnityTranscriptView: View {
 }
 
 struct UnityEmptyState: View {
+    /// Build 142: an empty draft always offers the way back to the last real chat.
+    var backTo: UAConversation? = nil
+    var onBack: (UAConversation) -> Void = { _ in }
     var body: some View {
         VStack(spacing: 12) {
             Image("UnityMark")
@@ -270,6 +281,20 @@ struct UnityEmptyState: View {
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 24)
+            if let c = backTo {
+                Button { onBack(c) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.uturn.backward")
+                        Text("Back to \(c.title?.isEmpty == false ? c.title! : "your last chat")").lineLimit(1)
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(Capsule().fill(Theme.brandViolet.opacity(0.12)))
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 8)
+                .accessibilityIdentifier("unity.empty.back")
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 48)
@@ -537,12 +562,6 @@ struct UnityConversationsSheet: View {
     var body: some View {
         NavigationView {
             List {
-                Section {
-                    Button {
-                        dismiss()
-                        Task { await store.newChat() }
-                    } label: { Label("New chat", systemImage: "square.and.pencil") }
-                }
                 Section("Recent") {
                     if store.conversations.isEmpty {
                         Text("No conversations yet").foregroundColor(.secondary)

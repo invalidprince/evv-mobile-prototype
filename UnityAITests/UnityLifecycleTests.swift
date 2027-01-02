@@ -17,7 +17,7 @@ final class UnityLifecycleTests: XCTestCase {
 
     // MARK: fake transport
 
-    final class FakeTransport: UnityAITransport {
+    class FakeTransport: UnityAITransport { // non-final: UnityLostChatTests subclasses it
         var runsOnServer: [UARun] = []
         var messagesByConv: [Int: [UAMessage]] = [:]
         var eventsByRun: [Int: [UARunEvent]] = [:]

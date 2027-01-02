@@ -168,6 +168,20 @@ struct LoginView: View {
         // and the modifier is applied whole so login can't drift from the
         // rest of the app later.
         .keyboardDismissable()
+        #if DEBUG && targetEnvironment(simulator)
+        // Build 142 — UI-test sign-in hook (DEBUG + simulator ONLY, never in a
+        // TestFlight binary). XCUITests that must exercise the REAL server
+        // (lost-chat regression, briefing-once) pass a test account through
+        // the launch environment; nothing is ever stored in the repo or the
+        // app. Absent env ⇒ no behaviour change.
+        .task {
+            let env = ProcessInfo.processInfo.environment
+            guard let email = env["UNITYAI_TEST_EMAIL"], let pw = env["UNITYAI_TEST_PASSWORD"],
+                  !email.isEmpty, !pw.isEmpty, !appState.isLoggedIn else { return }
+            do { try await appState.loginWithServer(email: email, password: pw) }
+            catch { await MainActor.run { googleLoginError = "Test sign-in failed: \(error.localizedDescription)"; showGoogleError = true } }
+        }
+        #endif
     }
 
     // MARK: - Account Login

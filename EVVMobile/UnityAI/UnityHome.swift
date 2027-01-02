@@ -232,16 +232,13 @@ struct UnityChatsTab: View {
 
     var body: some View {
         NavigationView {
+            // Build 142: no "New chat" row here — the compose button on the Unity tab
+            // is the only thing that starts a new chat. A row in this list always
+            // reopens a past conversation with its history.
             List {
-                Section {
-                    Button {
-                        Task { await home.newChatFromChats() }
-                    } label: { Label("New chat", systemImage: "square.and.pencil") }
-                    .accessibilityIdentifier("unity.chats.new")
-                }
                 Section("Recent") {
                     if store.conversations.isEmpty {
-                        Text("No conversations yet. Start a new chat and it will show up here.")
+                        Text("No conversations yet. Use the compose button on the Unity tab and it will show up here.")
                             .foregroundColor(.secondary)
                     }
                     ForEach(store.conversations) { c in

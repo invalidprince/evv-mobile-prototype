@@ -238,13 +238,29 @@ final class UnityAIStore: ObservableObject {
         }
     }
 
+    /// Compose → a LOCAL draft. Build 142: no server conversation is created until
+    /// the first message is sent (send() with a nil conversation makes the server
+    /// create one), so an accidental tap never buries the last real chat behind an
+    /// empty, untitled one and never overwrites the remembered last conversation.
+    /// That accidental tap is exactly what Nick hit on build 51 ("I went into a chat
+    /// and then I went back and there's nothing in there"): the compose button sat
+    /// top-left where iOS puts Back, so going "back" created an empty chat.
     func newChat() async {
         stopPolling()
-        do {
-            let c = try await client.createConversation()
-            conversations.insert(c, at: 0)
-            await open(c)
-        } catch { handle(error, context: "starting a new chat") }
+        conversation = nil
+        items = []
+        run = nil
+        banner = nil
+        statusText = nil
+        isBusy = false
+    }
+
+    /// The chat to go back to from an empty draft: the remembered last conversation
+    /// (or the most recent one), if any exists.
+    var lastOpenedConversation: UAConversation? {
+        if conversation != nil { return nil }
+        if let saved = defaults.object(forKey: lastConversationKey) as? Int, let c = conversations.first(where: { $0.id == saved }) { return c }
+        return conversations.first
     }
 
     func delete(_ c: UAConversation) async {
